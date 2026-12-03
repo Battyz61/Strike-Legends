@@ -1056,8 +1056,18 @@ function connectFreshToHost(){
        scheduleHostReconnect();
      });
    });
-   p.on('error',()=>{
+   p.on('error',err=>{
      reconnecting=false;
+     if(!isHost&&err&&err.type==='peer-unavailable'&&!roundState&&reconnectAttempts>=1){
+       const failedCode=String(roomId||'');
+       roomRejected=true;
+       if(reconnectTimer){clearTimeout(reconnectTimer);reconnectTimer=null}
+       resetLocalGameState();
+       setActiveScreen('lobby');
+       if($('joinCode')&&failedCode)$('joinCode').value=failedCode;
+       toast('🔴 Bu oda bulunamadı veya host odadan ayrıldı.');
+       return;
+     }
      scheduleHostReconnect();
    });
    p.on('disconnected',()=>{
@@ -1096,11 +1106,12 @@ function setupMultiplayer(join){
    if(join){
     hostPeer=peer.connect(String(roomId),{reliable:true,serialization:'json'});
     bindConnection(hostPeer);
-    hostPeer.on('open',()=>{setConnectionUiState('ok','🟢 Odaya bağlandın — host başlatınca oyun açılacak',false);sendNet({type:'join',name:me,avatar:myAvatar});});
+    hostPeer.on('open',()=>{setConnectionUiState('ok','🟢 Odaya bağlandın — host başlatınca oyun açılacak',false);persistGuestSession();sendNet({type:'join',name:me,avatar:myAvatar});});
     hostPeer.on('error',()=>{setConnectionUiState('warn','🟠 Oda bağlantısında sorun — yeniden deneniyor...',true);scheduleHostReconnect()});
    }else{
     onlinePlayers[me]={name:me,host:true,avatar:myAvatar};
     renderPlayers();
+    persistHostSession();
     setConnectionUiState('ok','🟢 Oda çevrimiçi — kodu arkadaşlarınla paylaş',false);toast('🌐 Oda hazır — arkadaşların kodla katılabilir');
    }
   });
@@ -1114,6 +1125,16 @@ function setupMultiplayer(join){
  if(isHost&&err&&err.type==='unavailable-id'&&roomId){
   if(!hostRestoreRetryTimer){hostRestoreRetryTimer=setTimeout(()=>{hostRestoreRetryTimer=null;if(!isHost||!roomId)return;try{if(peer)peer.destroy()}catch(e){}peer=null;connections=[];setupMultiplayer(false)},1800)}
   setConnectionUiState('warn','🟠 Oda yeniden açılıyor...',true);return;
+ }
+ if(!isHost&&err&&err.type==='peer-unavailable'){
+  const failedCode=String(roomId||'');
+  roomRejected=true;
+  if(reconnectTimer){clearTimeout(reconnectTimer);reconnectTimer=null}
+  resetLocalGameState();
+  setActiveScreen('lobby');
+  if($('joinCode')&&failedCode)$('joinCode').value=failedCode;
+  toast('🔴 Bu oda bulunamadı veya host bağlantıyı kapattı.');
+  return;
  }
  const msg=err&&err.type==='peer-unavailable'?'🔴 Bu oda bulunamadı veya host bağlantıyı kapattı':err&&err.type==='unavailable-id'?'🔴 Bu oda kodu zaten kullanımda':'🔴 Bağlantı kurulamadı';
  setConnectionUiState('err',msg,true);
@@ -1204,6 +1225,7 @@ function bindConnection(conn){
       playUiSound('start');
       toast('🔥 Host rövanşı başlattı! 1. Tur hazırlanıyor...');
       resetRoundVisuals();
+      try{window.scrollTo({top:0,behavior:'smooth'})}catch(e){window.scrollTo(0,0)}
       return;
     }
    if(data.type==='roomFull'&&!isHost){
@@ -1575,12 +1597,11 @@ function broadcast(data){
 async function copyRoom(asLink=false){
  const code=String(roomId||$('roomCode')?.textContent||'').trim();
  if(!code){toast('Oda kodu bulunamadı.');return}
- const url=new URL(window.location.href);
- url.searchParams.set('mode','join');
- url.searchParams.set('code',code);
+ const url=new URL('./',window.location.href);
+ url.searchParams.set('join',code);
  const shareUrl=url.toString();
  const textToCopy=asLink?shareUrl:code;
- const shareText='🎮 İsim Şehir\\nOda Linki: '+shareUrl+'\\nOda Kodu: '+code+'\\nKatıl ve yarışalım!';
+ const shareText='🎮 İsim Şehir\nOda Linki: '+shareUrl+'\nOda Kodu: '+code+'\nKatıl ve yarışalım!';
  const copied=async(val)=>{
    if(navigator.clipboard&&window.isSecureContext){
      await navigator.clipboard.writeText(val);
@@ -1784,6 +1805,7 @@ function resumeActiveRound(data){
    seconds--;
    $('timer').textContent=seconds+' sn';
    if(seconds<=10)$('timer').classList.add('danger');
+   updateTimerHud();
    if(seconds<=0)finishRound();
  },1000);
 }
@@ -1921,11 +1943,11 @@ function renderLiveProgress(){
 function revealRound(token){
  if(token!==roundToken)return;const rushEl=$('rushBanner');if(rushEl){rushEl.classList.add('hidden');rushEl.classList.remove('show');}stopWheelSpin();const w=$('wheel');if(w){w.classList.remove('reveal-pop');void w.offsetWidth;w.classList.add('reveal-pop');}const letEl=$('letter');if(letEl){letEl.classList.remove('reveal-pop');void letEl.offsetWidth;letEl.classList.add('reveal-pop');letEl.textContent=letterNow;}$('wheelLabel').textContent='Seçilen harf';$('answers').classList.remove('hidden-answers');bindAnswerArena();playUiSound('success');$('status').textContent='Cevaplarını '+letterNow+' harfiyle doldur.';setTimeout(()=>{const fi=$('answers')?.querySelector('input');if(fi&&document.activeElement!==fi)fi.focus();},120);
  const burst=$('wheelBurst');if(burst){burst.textContent='HARF: '+letterNow;burst.classList.remove('show');void burst.offsetWidth;burst.classList.add('show');}
- seconds=selectedDuration();$('timer').textContent=seconds+' sn';$('timer').classList.remove('critical');
+ seconds=selectedDuration();$('timer').textContent=seconds+' sn';$('timer').classList.remove('danger','critical');updateTimerHud();
  // Always make the submission button visible again after wheel/reconnect.
  $('finishBtn').style.display='';$('finishBtn').classList.remove('hidden');$('finishBtn').textContent='Cevapları Gönder';$('finishBtn').disabled=false;$('finishBtn').onclick=finishRound;
  renderLiveProgress();
- timerId=setInterval(()=>{seconds--;$('timer').textContent=seconds+' sn';if(seconds<=10)$('timer').classList.add('danger');if(seconds<=3)$('timer').classList.add('critical');if(seconds<=0)finishRound()},1000);
+ timerId=setInterval(()=>{seconds--;$('timer').textContent=seconds+' sn';if(seconds<=10)$('timer').classList.add('danger');if(seconds<=3)$('timer').classList.add('critical');updateTimerHud();if(seconds<=0)finishRound()},1000);
 }
 function pickForLetter(cat){const bank={İsim:{A:'Ahmet',B:'Burak',M:'Mert',S:'Selin'},Şehir:{A:'Ankara',B:'Bursa',T:'Trabzon',İ:'İzmir'},Hayvan:{A:'At',K:'Kedi',M:'Maymun',T:'Tavşan'},Bitki:{A:'Armut',L:'Lale',N:'Nane',Ç:'Çam'},Eşya:{M:'Masa',K:'Kalem',S:'Saat',T:'Telefon'},Ülke:{A:'Almanya',İ:'İtalya',J:'Japonya',T:'Türkiye'}};return bank[cat]?.[letterNow]||letterNow+' örnek'}
 function answerForCategory(list,cat){
@@ -1997,7 +2019,7 @@ function botVoteDecision(answer,cat,voterIndex,ownerIndex){
  const upper=value.toLocaleUpperCase('tr-TR');
  const letterUpper=String(letterNow||'').toLocaleUpperCase('tr-TR');
  if(letterUpper&&!upper.startsWith(letterUpper))return false;
- const normalized=value.toLocaleLowerCase('tr-TR').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').replace(/[ıİ]/g,'i');
+ const normalized=value.toLocaleLowerCase('tr-TR').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[ıİ]/g,'i');
  const compact=normalized.replace(/[^a-z0-9]/g,'');
  const catKey=String(cat||'').toLocaleLowerCase('tr-TR');
  // Botların rastgele oy vermesi yerine, bariz kategori çelişkilerini otomatik reddet.
@@ -2294,7 +2316,7 @@ function revealBotVotes(){
    const owner=row.dataset.owner;
    const ownerIndex=owner.startsWith('bot')?Number(owner.replace('bot','')):-1;
    const voterName=x.dataset.voter||'Bot 1';
-   const voterIndex=Math.max(0,Number(voterName.replace(/\\D/g,''))-1);
+   const voterIndex=Math.max(0,Number(voterName.replace(/[^0-9]/g,''))-1);
    const cat=row.closest('.vote-category')?.querySelector('.vote-category-title')?.textContent?.replace(letterNow+' ile ','')||'';
    const answer=row.querySelector('.vote-value')?.textContent||'';
    const yes=botVoteDecision(answer,cat,voterIndex,ownerIndex);
@@ -2362,17 +2384,17 @@ function allHumanVotesPresent(){
 }
 function scoringAnswerKey(value){
  return String(value||'').toLocaleLowerCase('tr-TR')
-   .normalize('NFD')
-   .replace(/[\\u0300-\\u036f]/g,'')
    .replace(/[ıİ]/g,'i')
    .replace(/[şŞ]/g,'s')
    .replace(/[ğĞ]/g,'g')
    .replace(/[çÇ]/g,'c')
    .replace(/[öÖ]/g,'o')
    .replace(/[üÜ]/g,'u')
+   .normalize('NFD')
+   .replace(/[\u0300-\u036f]/g,'')
    .replace(/[’'`´]/g,'')
-   .replace(/[^a-z0-9\\s]/g,' ')
-   .replace(/\\s+/g,' ')
+   .replace(/[^a-z0-9\s]/g,' ')
+   .replace(/\s+/g,' ')
    .trim();
 }
 function calculateVotingResult(){
@@ -2639,6 +2661,7 @@ function startRematch(){
  playUiSound('start');
  toast('🔥 Rövanş maçı başladı! 1. Tur hazırlanıyor...');
  resetRoundVisuals();
+ try{window.scrollTo({top:0,behavior:'smooth'})}catch(e){window.scrollTo(0,0)}
  showRoundTransition(()=>{
    newRound(null,true);
  });
@@ -2809,10 +2832,11 @@ function showFloatingReaction(emoji, sender, text=''){
  if(!container) return;
  const el = document.createElement('div');
  el.className = 'floating-reaction';
+ const safeEmoji = esc(String(emoji || '🔥').slice(0, 8));
  const senderName = esc(String(sender || 'Oyuncu').slice(0, 16));
  const safeText = text ? esc(String(text).slice(0, 32)) : '';
  
- el.innerHTML = '<span class="reaction-emoji">' + emoji + '</span>' +
+ el.innerHTML = '<span class="reaction-emoji">' + safeEmoji + '</span>' +
    '<div class="reaction-meta">' +
      '<span class="reaction-sender">' + senderName + '</span>' +
      (safeText ? '<span class="reaction-text">' + safeText + '</span>' : '') +
@@ -2851,7 +2875,7 @@ function showRoundTransition(done){
  playUiSound('start');
  requestAnimationFrame(()=>{if(dots[0])dots[0].classList.add('active')});
  setTimeout(()=>{sub.textContent='Harf seçiliyor...';if(dots[1])dots[1].classList.add('active');playUiSound('tick')},360);
- setTimeout(()=>{sub.textContent='Çark dönmeye hazır!';if(dots[2])dots[2].classList.add('active');box.classList.add('ready');playUiSound('tick')},760);
+ setTimeout(()=>{const wheelOn=($('wheelSelect')?.value||'on')!=='off';sub.textContent=wheelOn?'Çark dönmeye hazır!':'Tur başlamaya hazır!';if(dots[2])dots[2].classList.add('active');box.classList.add('ready');playUiSound('tick')},760);
  setTimeout(()=>{
    box.classList.remove('show','ready');box.setAttribute('aria-hidden','true');
    if(typeof done==='function')done();
@@ -4570,7 +4594,10 @@ body.vortex-page {
   max-width: calc(100vw - 20px) !important;
 }
 
-.reaction-bar:not(.hidden) {
+.reaction-bar:not(.hidden),
+body:has(#room:not(.hidden)) #reactionBar,
+body:has(#game:not(.hidden)) #reactionBar {
+  display: flex !important;
   visibility: visible !important;
   opacity: 1 !important;
   pointer-events: auto !important;
@@ -4746,6 +4773,81 @@ body.vortex-page {
 
 @media (max-width: 700px) {
   .answer-results-grid { grid-template-columns: 1fr !important; }
+  .vote-player .own-answer-label {
+    white-space: nowrap !important;
+    font-size: 9.5px !important;
+    padding: 2px 7px !important;
+  }
+}
+
+.vote-player.empty-answer .vote-voters {
+  display: none !important;
+}
+
+@media (max-width: 640px) {
+  #game .game-header {
+    padding: 10px 12px !important;
+    gap: 8px !important;
+    margin-bottom: 14px !important;
+  }
+  #game .game-brand {
+    font-size: 14px !important;
+    white-space: nowrap !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 7px !important;
+  }
+  #game .game-header > div:last-child {
+    flex: none !important;
+    gap: 6px !important;
+  }
+  #game .roundnum,
+  #game .game-header .room-icon-btn {
+    white-space: nowrap !important;
+    padding: 6px 9px !important;
+    font-size: 12px !important;
+  }
+  #game.final-phase .game-shell {
+    padding-top: 12px !important;
+  }
+  #game.final-phase .game-header {
+    margin-bottom: 10px !important;
+  }
+  #game.final-phase .result-panel {
+    gap: 9px !important;
+  }
+  #game.final-phase .result-hero.final-hero {
+    padding: 13px 14px !important;
+  }
+  #game.final-phase .final-trophy {
+    font-size: 24px !important;
+    margin: 2px 0 !important;
+  }
+  #game.final-phase .big-score {
+    font-size: 40px !important;
+    margin: 4px 0 !important;
+  }
+  #game.final-phase .round-details.final-summary {
+    padding: 10px 14px !important;
+  }
+  #game.final-phase .leader-row {
+    padding: 9px 12px !important;
+  }
+  #game.final-phase .end-actions .btn,
+  #game.final-phase .rematch-btn {
+    padding: 12px 14px !important;
+    font-size: 14px !important;
+  }
+  #game.final-phase .scorebar {
+    gap: 8px !important;
+    margin-top: 8px !important;
+  }
+  #game.final-phase .score {
+    padding: 9px 6px !important;
+  }
+  #game.final-phase .score b {
+    font-size: 20px !important;
+  }
 }
 
 /* SECTION 1 POLISH: Kick/Bot Remove, Editable Room Pills, Reconnect Banner & Live Progress */
