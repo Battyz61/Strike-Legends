@@ -1756,7 +1756,7 @@ function bindGameSettingSync(){
  })});
 }
 
-function focusWheelOnScreen(){const el=$('wheelArea');if(!el)return;requestAnimationFrame(()=>setTimeout(()=>el.scrollIntoView({behavior:'smooth',block:'center',inline:'nearest'}),80));}
+function focusWheelOnScreen(){try{window.scrollTo({top:0,behavior:'auto'})}catch(e){window.scrollTo(0,0)}}
 function startGame(){
  const rush=$('rushBanner');if(rush){rush.classList.add('hidden');rush.classList.remove('show');}
  const settings=currentGameSettings();
@@ -1941,7 +1941,7 @@ function renderLiveProgress(){
  box.classList.remove('hidden');
 }
 function revealRound(token){
- if(token!==roundToken)return;const rushEl=$('rushBanner');if(rushEl){rushEl.classList.add('hidden');rushEl.classList.remove('show');}stopWheelSpin();const w=$('wheel');if(w){w.classList.remove('reveal-pop');void w.offsetWidth;w.classList.add('reveal-pop');}const letEl=$('letter');if(letEl){letEl.classList.remove('reveal-pop');void letEl.offsetWidth;letEl.classList.add('reveal-pop');letEl.textContent=letterNow;}$('wheelLabel').textContent='Seçilen harf';$('answers').classList.remove('hidden-answers');bindAnswerArena();playUiSound('success');$('status').textContent='Cevaplarını '+letterNow+' harfiyle doldur.';setTimeout(()=>{const fi=$('answers')?.querySelector('input');if(fi&&document.activeElement!==fi)fi.focus();},120);
+ if(token!==roundToken)return;const rushEl=$('rushBanner');if(rushEl){rushEl.classList.add('hidden');rushEl.classList.remove('show');}stopWheelSpin();const w=$('wheel');if(w){w.classList.remove('reveal-pop');void w.offsetWidth;w.classList.add('reveal-pop');}const letEl=$('letter');if(letEl){letEl.classList.remove('reveal-pop');void letEl.offsetWidth;letEl.classList.add('reveal-pop');letEl.textContent=letterNow;}$('wheelLabel').textContent='Seçilen harf';$('answers').classList.remove('hidden-answers');bindAnswerArena();playUiSound('success');$('status').textContent='Cevaplarını '+letterNow+' harfiyle doldur.';try{window.scrollTo({top:0,behavior:'auto'})}catch(e){window.scrollTo(0,0)}setTimeout(()=>{const fi=$('answers')?.querySelector('input');if(fi&&document.activeElement!==fi){try{fi.focus({preventScroll:true})}catch(e){fi.focus()}}},120);
  const burst=$('wheelBurst');if(burst){burst.textContent='HARF: '+letterNow;burst.classList.remove('show');void burst.offsetWidth;burst.classList.add('show');}
  seconds=selectedDuration();$('timer').textContent=seconds+' sn';$('timer').classList.remove('danger','critical');updateTimerHud();
  // Always make the submission button visible again after wheel/reconnect.
