@@ -645,7 +645,7 @@ body, input, button, select, textarea {
 <section class="hero main-menu"><span class="hero-logo-mark"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M37 4 13 36h16l-4 24 26-35H35z"/></svg></span><div class="hero-badge"><span class="badge-mark">+</span> ARKADAŞLARLA OYNA <i></i> TÜRKÇE</div><h1>İsim Şehir</h1><p class="hero-sub">Harfini seç, cevaplarını doldur, arkadaşlarının cevaplarını değerlendir ve en yüksek puanı topla.</p></section>
 <section id="lobby" class="grid">
 <div class="card menu-card"><div class="card-icon"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M24 6v10M24 32v10M6 24h10M32 24h10M11 11l7 7M30 30l7 7M37 11l-7 7M18 30l-7 7"/><circle cx="24" cy="24" r="8"/></svg></div><h2>Oda Kur</h2><p>Sen host ol, ayarları belirle ve oda kodunu arkadaşlarınla paylaş.</p><div class="name-hint"><span>Oyuncu adı</span><span id="hostRecent"></span></div><input id="hostName" class="input" maxlength="18" placeholder="Adını yaz"><div class="avatar-picker-label">Avatarını seç</div><div id="hostAvatarGrid" class="avatar-grid"></div><div class="setup-settings">
-<div class="setup-settings-head"><div><small>OYUN AYARLARI</small><b>Maç başlamadan önce belirle</b></div><span>HOST</span></div>
+<div class="setup-settings-head"><div><small>ODA KURALLARI</small><b>Maç başlamadan önce belirle</b></div><span>HOST</span></div>
 <div class="settings-row">
 <div class="setting"><label>TUR SÜRESİ</label><select id="durationSelect"><option value="30">30 saniye</option><option value="60">1 dakika</option><option value="90">90 saniye</option><option value="120" selected>2 dakika</option><option value="180">3 dakika</option></select></div>
 <div class="setting"><label>HARF ÇARKI</label><select id="wheelSelect"><option value="on" selected>Açık</option><option value="off">Kapalı</option></select></div>
@@ -658,11 +658,11 @@ body, input, button, select, textarea {
 </section>
 <div class="quick-info"><div class="quick-item"><b>Puan</b><span>Yeşil oy = +10</span></div><div class="quick-item"><b>Harf</b><span>Her tur yeni harf</span></div><div class="quick-item"><b>Çoklu</b><span>Arkadaşlarınla oyna</span></div></div>
 <section id="room" class="screen-room hidden"><div class="room-shell">
-<header class="room-header"><div><span class="room-eyebrow">✦ ARKADAŞLARLA OYNA</span><h1>Oda <span>Hazır</span></h1><p>Arkadaşlarını davet et, oyunu birlikte hazırlayın.</p></div><div class="room-code-box"><span>ODA KODU</span><strong id="roomCode"></strong><div style="display:flex;gap:6px;"><button class="room-icon-btn" onclick="copyRoom(false)" title="Kodu Kopyala">Kopyala</button><button class="room-icon-btn" onclick="copyRoom(true)" title="Bağlantıyı Kopyala">🔗 Link</button><button class="room-icon-btn" onclick="openGameMenu()">Menü</button></div></div></header>
-<section class="room-surface"><div class="surface-heading"><div><span>OYUNCULAR</span><h2>Kimler burada?</h2></div><b id="playerCount">1 kişi</b></div><div id="players" class="players"></div><div class="room-status-row"><div id="netStatus" class="room-status">🌐 Oda bağlantısı hazırlanıyor...</div><button id="reconnectBtn" type="button" class="reconnect-btn hidden" onclick="forceReconnect()">🔄 Yeniden Bağlan</button></div></section>
-<section id="categoryPanel" class="room-surface"><div class="surface-heading"><div><span>OYUNU HAZIRLA</span><h2>Kategoriler</h2></div><em style="display:inline-flex;align-items:center;gap:6px"><svg width="16" height="12" viewBox="0 0 24 16" aria-hidden="true" style="border-radius:2px;display:inline-block"><rect width="24" height="16" fill="#E30A17"/><circle cx="10.2" cy="8" r="4" fill="#fff"/><circle cx="11.4" cy="8" r="3.2" fill="#E30A17"/><polygon points="15.2,8 13.7,8.5 14.3,7.1 13.3,6 14.7,6.1 15.2,4.8 15.7,6.1 17.1,6 16.1,7.1 16.7,8.5" fill="#fff"/></svg>Türkçe</em></div><div id="categoryOptions" class="category-options"></div><button class="subtle-action" onclick="shuffleCats()">Karıştır ↗</button><div class="selection-heading"><span style="display:inline-flex;align-items:center;gap:6px"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7V4h16v3M9 20h6M12 4v16"/></svg>HARF HAVUZU</span><strong id="letterSelectionCount">28 / 28 seçili</strong></div><div id="letterOptions" class="letter-options"></div><div class="selection-actions"><button onclick="selectAllLetters()">Tümünü Seç</button><button onclick="selectCommonLetters()">Yaygın Harfler</button></div></section>
-<section class="room-surface"><div class="surface-heading"><div><span>OYUN AYARLARI</span><h2>Maç ayarları</h2></div></div><div id="roomSettingsSummary" class="room-settings-summary"></div><button id="botBtn" class="secondary-room-btn" onclick="addBot()">🤖 Test Botu Ekle</button></section>
-<footer class="room-start"><div><strong id="roomStartTitle">Hazır mısınız?</strong><span id="roomStartDesc">Host oyunu başlatabilir. Ayarlar senkronlanır.</span></div><button id="startBtn" class="room-start-btn" onclick="startGame()">Oyunu Başlat →</button></footer>
+<header class="room-header"><div><span class="room-eyebrow">İSİM ŞEHİR  /  LOBİ</span><h1>Oda <span>Hazır</span></h1><p>Oda kodunu paylaş, arkadaşlarını davet et.</p></div><div class="room-code-box"><span>ODA KODU</span><strong id="roomCode"></strong><div style="display:flex;gap:6px;"><button class="room-icon-btn" onclick="copyRoom(false)" title="Kodu Kopyala">Kopyala</button><button class="room-icon-btn" onclick="copyRoom(true)" title="Bağlantıyı Kopyala">Davet linki</button><button class="room-icon-btn" onclick="openGameMenu()">Menü</button></div></div></header>
+<section class="room-surface roster"><div class="surface-heading"><div><span>OYUNCULAR</span><h2>Kimler burada?</h2></div><b id="playerCount">1 kişi</b></div><div id="players" class="players"></div><div class="room-status-row"><div id="netStatus" class="room-status">🌐 Oda bağlantısı hazırlanıyor...</div><button id="reconnectBtn" type="button" class="reconnect-btn hidden" onclick="forceReconnect()">🔄 Yeniden Bağlan</button></div></section>
+<section id="categoryPanel" class="room-surface"><div class="surface-heading"><div><span>TUR İÇERİĞİ</span><h2>Kategoriler</h2></div><em style="display:inline-flex;align-items:center;gap:6px"><svg width="16" height="12" viewBox="0 0 24 16" aria-hidden="true" style="border-radius:2px;display:inline-block"><rect width="24" height="16" fill="#E30A17"/><circle cx="10.2" cy="8" r="4" fill="#fff"/><circle cx="11.4" cy="8" r="3.2" fill="#E30A17"/><polygon points="15.2,8 13.7,8.5 14.3,7.1 13.3,6 14.7,6.1 15.2,4.8 15.7,6.1 17.1,6 16.1,7.1 16.7,8.5" fill="#fff"/></svg>Türkçe</em></div><div id="categoryOptions" class="category-options"></div><button class="subtle-action" onclick="shuffleCats()">Karıştır ↗</button><div class="selection-heading"><span style="display:inline-flex;align-items:center;gap:6px"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7V4h16v3M9 20h6M12 4v16"/></svg>HARF HAVUZU</span><strong id="letterSelectionCount">28 / 28 seçili</strong></div><div id="letterOptions" class="letter-options"></div><div class="selection-actions"><button onclick="selectAllLetters()">Tümünü Seç</button><button onclick="selectCommonLetters()">Yaygın Harfler</button></div></section>
+<section class="room-surface setup"><div class="surface-heading"><div><span>ODA KURALLARI</span><h2>Maç ayarları</h2></div></div><div id="roomSettingsSummary" class="room-settings-summary"></div><button id="botBtn" class="secondary-room-btn" onclick="addBot()">＋ Bot ekle</button></section>
+<footer class="room-start"><div><strong id="roomStartTitle">Hazır mısınız?</strong><span id="roomStartDesc">Herkes katıldığında oyunu başlat.</span></div><button id="startBtn" class="room-start-btn" onclick="startGame()">Oyunu Başlat →</button></footer>
 </div></section>
 <section id="game" class="screen-game hidden"><div class="game-shell"><header class="game-header"><div class="game-brand"><span></span> İsim Şehir</div><div style="display:flex;align-items:center;gap:8px;"><button id="muteBtn" class="room-icon-btn mute-btn" type="button" onclick="toggleAudioMute()" aria-label="Sesi Aç/Kapat" title="Ses Aç/Kapat">🔊</button><span id="roundNo" class="roundnum">1. Tur</span><button class="room-icon-btn" onclick="openGameMenu()">Menü</button></div></header><div id="gameNetBanner" class="game-net-banner hidden"><span id="gameNetText">🟠 Bağlantı kesildi — yeniden bağlanılıyor...</span><button type="button" class="reconnect-btn" onclick="forceReconnect()">🔄 Yeniden Bağlan</button></div><div class="game-intro"><span>YARIŞ</span><h1>Harfini kullan, cevaplarını tamamla.</h1></div><div id="wheelArea" class="wheel-wrap"><div class="wheel-pointer"></div><div id="wheel" class="wheel"><div id="letter" class="wheel-center">?</div></div><div id="wheelBurst" class="wheel-burst">HARF HAZIR</div></div><div id="wheelLabel" class="wheel-label">Harf seçiliyor...</div><div id="rushBanner" class="rush-banner hidden"><span class="rush-icon">🛑</span><span class="rush-kicker">İSİM ŞEHİR DURDU!</span><span id="rushText" class="rush-sub">Rakip bitirdi, son 15 saniye!</span></div>
 <div class="timer-hud" id="timerHud"><div class="timer-row"><span>KALAN SÜRE</span><strong id="timer">120 sn</strong></div><div class="timer-track"><div id="timerFill" class="timer-fill"></div></div></div><div id="livePlayerProgress" class="live-progress hidden" aria-live="polite"></div><div id="status" class="status">Cevaplarını seçilen harfle doldur.</div><div id="answers" class="answers"></div><button id="finishBtn" class="game-submit-btn" onclick="finishRound()">Cevapları Gönder →</button><div class="scorebar"><div class="score"><span>Toplam Puan</span><b id="myScore">0</b></div><div class="score"><span>Rakip</span><b id="enemyScore">0</b></div><div class="score"><span>Bu Tur</span><b id="roundScore">0</b></div></div></div></section>
@@ -791,14 +791,14 @@ function renderCategories(){
  if(!box)return;
  box.innerHTML=allCats.map(cat=>'<button type="button" class="cat-chip '+(cats.includes(cat)?'active':'')+'" data-cat="'+esc(cat)+'">'+esc(cat)+'</button>').join('');
  box.querySelectorAll('.cat-chip').forEach(btn=>{
-   btn.disabled=!editable;
+   btn.setAttribute('aria-pressed',String(btn.classList.contains('active')));btn.disabled=!editable;
    btn.setAttribute('aria-disabled',editable?'false':'true');
    btn.addEventListener('click',()=>{if(editable)toggleCat(btn.dataset.cat)});
  });
  if(lettersBox){
    lettersBox.innerHTML=letters.map(letter=>'<button type="button" class="letter-chip '+(selectedLetters.includes(letter)?'active':'')+'" data-letter="'+esc(letter)+'">'+esc(letter)+'</button>').join('');
    lettersBox.querySelectorAll('.letter-chip').forEach(btn=>{
-     btn.disabled=!editable;
+     btn.setAttribute('aria-pressed',String(btn.classList.contains('active')));btn.disabled=!editable;
      btn.setAttribute('aria-disabled',editable?'false':'true');
      btn.addEventListener('click',()=>{if(editable)toggleLetter(btn.dataset.letter)});
    });
@@ -1184,7 +1184,7 @@ function setupMultiplayer(join){
     onlinePlayers[me]={name:me,host:true,avatar:myAvatar};
     renderPlayers();
     persistHostSession();
-    setConnectionUiState('ok','🟢 Oda çevrimiçi — kodu arkadaşlarınla paylaş',false);toast('🌐 Oda hazır — arkadaşların kodla katılabilir');
+    setConnectionUiState('ok','🟢 Oda çevrimiçi — kodu arkadaşlarınla paylaş',false);
   });
   peer.on('connection',conn=>{
    if(!isHost)return;
@@ -1697,10 +1697,10 @@ function updateHostControlsVisibility(){
  const botBtn=$('botBtn');if(botBtn)botBtn.classList.toggle('hidden',!isHost);
  document.querySelectorAll('#categoryPanel .subtle-action, #categoryPanel .selection-actions').forEach(el=>el.classList.toggle('hidden',!isHost));
  const start=$('startBtn');
- if(start){start.disabled=!isHost;start.textContent=isHost?'Oyunu Başlat →':'Host Bekleniyor...';}
+ if(start){start.disabled=!isHost;start.textContent=isHost?'Oyunu Başlat →':'Oda sahibi bekleniyor…';}
  const st=$('roomStartTitle'),sd=$('roomStartDesc');
- if(st)st.textContent=isHost?'Hazır mısınız?':'Host oyunu başlatacak';
- if(sd)sd.textContent=isHost?'Host oyunu başlatabilir. Ayarlar senkronlanır.':'Ayarlar ve kategoriler host tarafından yönetilir.';
+ if(st)st.textContent=isHost?'Hazır mısınız?':'Oda sahibi oyunu başlatacak';
+ if(sd)sd.textContent=isHost?'Herkes katıldığında oyunu başlat.':'Oda ayarlarını herkes aynı anda görür.';
 }
 function addBot(){
  if(!isHost){toast('Sadece host bot ekleyebilir.');return}
@@ -2715,7 +2715,7 @@ function requestRematch(){
  const btn=$('rematchBtn');
  if(btn){
    btn.disabled=true;
-   btn.textContent='✓ Rövanş İstendi · Host Bekleniyor...';
+   btn.textContent='✓ Rövanş İstendi · Oda sahibi bekleniyor…';
    btn.classList.add('waiting');
  }
  toast('📩 Rövanş isteğin hosta iletildi!');
@@ -2905,6 +2905,8 @@ function updateReactionBar(){
  const roomEl = $('room');
  const gameShown = !!(gameEl && !gameEl.classList.contains('hidden') && getComputedStyle(gameEl).display !== 'none');
  const roomShown = !!(roomEl && !roomEl.classList.contains('hidden') && getComputedStyle(roomEl).display !== 'none');
+ const home=roomShown&&!gameShown?document.querySelector('#room .roster'):document.body;
+ if(home&&bar.parentElement!==home)home.appendChild(bar);
  const inActive = (!!roomId) || gameShown || roomShown;
  bar.classList.toggle('hidden', !inActive);
 }
@@ -5074,5 +5076,85 @@ body:has(#reactionBar:not(.hidden)) .toast {
   color: rgba(255, 255, 255, 0.58);
 }
 
+/* İstanbul • oda */
+#room.screen-room {padding:24px 18px 68px!important}
+#room .room-shell {
+ display:grid!important;grid-template-columns:minmax(0,1fr) 340px;gap:16px;
+ grid-template-areas:"top top" "choices players" "choices settings" "choices play" "choices .";
+ background:none!important;border:0!important;padding:0!important;box-shadow:none!important;
+ max-width:1140px!important;overflow:visible!important;margin:auto!important;
+}
+#room .room-shell>*{min-width:0;margin:0!important}
+#room .room-header {
+ grid-area:top;min-height:183px;position:relative;isolation:isolate;overflow:hidden;
+ border-radius:24px!important;padding:24px 30px!important;
+ background:#151738!important;border:1px solid #444178!important;
+}
+#room .room-header:before {
+ content:'';position:absolute;inset:0;z-index:-1;
+ background:linear-gradient(90deg,#151738 10%,#151738dc 26%,transparent 48%,transparent 65%,#151738 77%),url('./bogaz.svg') 36% center / auto 100% no-repeat;
+}
+#room .room-header h1{font-size:clamp(35px,4vw,54px)!important;margin:6px 0!important;letter-spacing:-.05em!important}
+#room .room-header p{color:#d7d7ed!important;font-size:14px!important}
+#room .room-eyebrow,#room .surface-heading span {color:#b4aafc!important;font-size:11px!important;letter-spacing:.13em!important}
+#room .room-code-box{background:#0d102de8!important;border:1px solid #ffffff42!important;border-radius:17px!important;padding:14px 18px!important;backdrop-filter:blur(10px)}
+#room #roomCode{font:800 30px/1.2 ui-monospace,monospace!important;letter-spacing:.15em!important;color:#ffdeab!important;-webkit-text-fill-color:#ffdeab!important}
+#room .room-code-box button{font-size:13px!important;background:#262844!important;padding:8px 12px!important;min-height:36px!important}
+#room .room-surface,#room .room-start{padding:20px!important;border-radius:20px!important;background:linear-gradient(125deg,#15192f,#101226)!important;border:1px solid #2c304c!important;box-shadow:0 10px 26px #05051b33!important}
+#room .roster{grid-area:players}
+#room .setup{grid-area:settings}
+#room #categoryPanel{grid-area:choices;align-self:start}
+#room .room-start{grid-area:play;display:flex!important;flex-direction:column;align-items:stretch!important;text-align:center;gap:12px!important}
+#room #roomStartDesc{color:#b5bbd4!important;font-size:13px!important;letter-spacing:0!important}
+#room #startBtn{width:100%!important;background:linear-gradient(110deg,#7356ef,#994ce2)!important;box-shadow:none!important}
+#room .surface-heading{margin-bottom:14px!important}
+#room .surface-heading h2{font-size:21px!important;letter-spacing:-.03em!important}
+#room #players .player{min-height:46px!important;background:#222541!important;border:1px solid #3c4168!important;padding:9px 11px!important;border-radius:12px!important}
+#room #players .player svg{width:26px!important;height:26px!important}
+#room #netStatus{font-size:12px!important;line-height:1.5!important;color:#a8e6dd!important;background:transparent!important;border:0!important;padding:4px 0!important}
+#room #reactionBar{position:relative!important;inset:auto!important;transform:none!important;z-index:3!important;margin:10px auto 0!important;max-width:100%!important}
+#room .reaction-emojis{background:transparent!important;padding:0!important;border:0!important;box-shadow:none!important;width:100%;gap:4px;justify-content:space-between}
+#room .react-btn{width:clamp(28px,8vw,36px)!important;height:36px!important;font-size:17px!important}
+#room #quickChatMenu{position:absolute!important;bottom:48px!important;max-width:100%!important}
+#room #roomSettingsSummary{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:12px!important}
+#room .room-setting-pill{display:flex!important;flex-direction:column-reverse!important;align-items:stretch!important;text-align:left!important;gap:6px!important;background:none!important;border:none!important;padding:0!important;min-width:0!important}
+#room .room-setting-pill span{font-size:11px!important;color:#bfc5df!important}
+#room .room-setting-pill select{width:100%!important;height:40px!important;padding:0 8px!important;background:#0b0e20!important;font-size:14px!important}
+#room #botBtn{width:100%;font-size:14px!important;color:#d3ccff!important;background:#262441!important;border:1px dashed #605b95!important}
+#room #categoryOptions{display:flex!important;flex-wrap:wrap;gap:8px!important}
+#room #letterOptions{display:grid!important;grid-template-columns:repeat(7,minmax(0,1fr))!important;gap:7px!important}
+#room #categoryOptions button,#room #letterOptions button{
+ box-shadow:none!important;transform:none!important;min-width:0!important;border-radius:10px!important;
+ border:1px solid #343850!important;background:#101327!important;color:#b6bdd7!important;
+ font-weight:600!important;opacity:1!important;min-height:38px!important;font-size:14px!important;padding:8px 13px!important;letter-spacing:0!important;
+}
+#room #letterOptions button{padding:0!important;font-size:16px!important;height:40px!important}
+#room #categoryOptions button.active{background:#382e68!important;border-color:#9078f4!important;color:#f8f5ff!important}
+#room #categoryOptions button.active:before{content:"✓";margin-right:6px;color:#c1aeff}
+#room #letterOptions button.active{background:#153344!important;border-color:#286074!important;color:#95f7f2!important}
+#room #categoryOptions button:enabled:hover,#room #letterOptions button:enabled:hover{border-color:white!important}
+#room button:focus-visible,#room select:focus-visible{outline:2px solid #ffda99!important;outline-offset:2px}
+#room .selection-heading{margin:16px 0 12px!important;padding-top:17px;border-top:1px solid #343650;color:#ccd2e9!important}
+#room #letterSelectionCount{color:#87e6de!important;letter-spacing:0!important;font-size:13px!important}
+#room .selection-actions button,#room .subtle-action{background:transparent!important;border:0!important;box-shadow:none!important;font-size:14px!important;color:#baacff!important;padding:6px 10px 6px 0!important}
+@media(max-width:940px){
+ #room .room-shell{grid-template-columns:minmax(0,1fr);grid-template-areas:"top" "players" "choices" "settings" "play";gap:12px}
+ #room .room-header:before{background-position:center,center}
+ #room .room-header p{max-width:210px}
+}
+@media(max-width:680px){
+ #room.screen-room{padding:10px 10px 40px!important}
+ #room .room-header{padding:18px 16px 14px!important;align-items:stretch!important;flex-direction:column!important;gap:16px!important}
+ #room .room-header:before{background:linear-gradient(90deg,#151738 10%,transparent 70%),url('./bogaz.svg') 72% top/auto 145px no-repeat}
+ #room .room-header p{display:none}
+ #room .room-header h1{font-size:33px!important}
+ #room .room-code-box{width:100%!important;min-width:0!important;padding:10px 12px!important;display:grid!important;grid-template-columns:auto auto;align-items:center}
+ #room #roomCode{font-size:24px!important;text-align:right}
+ #room .room-code-box>div{grid-column:1/-1}
+ #room .room-surface,#room .room-start{padding:16px!important}
+ #room #categoryOptions button{font-size:13px!important;padding:8px 10px!important}
+ #room #letterOptions{gap:5px!important}
+ #room .surface-heading h2{font-size:19px!important}
+}
 </style>
 </body></html>
