@@ -1836,6 +1836,9 @@ function updateTimerHud(){
  if(timer){timer.classList.toggle('critical',seconds<=3);}
 }function selectedDuration(){return Number($('durationSelect')?.value||120)}
 function resumeActiveRound(data){
+ $('game').classList.remove('voting-phase','results-phase','final-phase');
+ $('game').classList.add('round-phase');
+ updateReactionBar();
  clearInterval(timerId);
  roundState={token:++roundToken,phase:'round'};
  votingOpenedRound=0;
@@ -1898,6 +1901,7 @@ function newRound(forcedLetter=null,announce=true){
    const isLast=idx===cats.length-1;
    return '<div class="answer"><label>'+esc(c)+'</label><input maxlength="30" data-cat="'+esc(c)+'" placeholder="'+esc(c)+'..." autocomplete="off" autocorrect="off" autocapitalize="words" spellcheck="false" enterkeyhint="'+(isLast?'send':'next')+'"></div>';
  }).join('');
+ updateReactionBar();
  $('answers').classList.add('hidden-answers');$('timer').textContent=selectedDuration()+' sn';$('timer').classList.remove('danger','critical');const rs=$('roundScore');if(rs)rs.textContent='0';const rush=$('rushBanner');if(rush){rush.classList.add('hidden');rush.classList.remove('show');}const hud=$('timerHud');if(hud)hud.classList.remove('rush-active');$('status').textContent='Harf çarkı dönüyor...';
  // A previous results screen hides this button. Every new round must restore it,
  // including rounds reached after a reconnect on a guest device.
@@ -2896,7 +2900,7 @@ function updateReactionBar(){
  const roomEl = $('room');
  const gameShown = !!(gameEl && !gameEl.classList.contains('hidden') && getComputedStyle(gameEl).display !== 'none');
  const roomShown = !!(roomEl && !roomEl.classList.contains('hidden') && getComputedStyle(roomEl).display !== 'none');
- const home=roomShown&&!gameShown?document.querySelector('#room .roster'):document.body;
+ const home=gameShown&&gameEl.classList.contains('round-phase')?gameEl.querySelector('.game-shell'):roomShown&&!gameShown?document.querySelector('#room .roster'):document.body;
  if(home&&bar.parentElement!==home)home.appendChild(bar);
  const inActive = (!!roomId) || gameShown || roomShown;
  bar.classList.toggle('hidden', !inActive);
@@ -5147,5 +5151,34 @@ body:has(#reactionBar:not(.hidden)) .toast {
  #room #letterOptions{gap:5px!important}
  #room .surface-heading h2{font-size:19px!important}
 }
+</style>
+<style id="round-stage-v1">
+#game.round-phase .game-shell{padding:16px clamp(10px,3vw,28px) 22px!important;display:flex!important;flex-direction:column!important;gap:12px!important;align-items:center!important}
+#game.round-phase .game-shell>*{margin-block:0!important}
+#game.round-phase .game-header{width:100%!important}
+#game.round-phase .game-intro,#game.round-phase #wheelBurst,#game.round-phase #wheelLabel{display:none!important}
+#game.round-phase #wheelArea{height:80px!important;min-height:0!important;display:grid!important;place-items:center!important;transition:height .48s ease!important}
+#game.round-phase #wheel{width:76px!important;height:76px!important;min-width:0!important;min-height:0!important;transition:width .48s ease,height .48s ease!important}
+#game.round-phase #letter{width:54px!important;height:54px!important;font-size:30px!important;line-height:1!important}
+#game.round-phase:not(:has(.hidden-answers)) .wheel-pointer{display:none!important}
+#game.round-phase:has(.hidden-answers) .game-shell{min-height:76svh!important}
+#game.round-phase:has(.hidden-answers) .game-shell>:is(#status,#timerHud,#answers,#finishBtn,.scorebar,#livePlayerProgress,#reactionBar){display:none!important}
+#game.round-phase:has(.hidden-answers) .game-intro{display:block!important;margin-top:auto!important}
+#game.round-phase:has(.hidden-answers) .game-intro h1{font-size:clamp(20px,3vw,30px)!important}
+#game.round-phase:has(.hidden-answers) #wheelArea{height:268px!important}
+#game.round-phase:has(.hidden-answers) #wheel{width:min(62vw,244px)!important;height:min(62vw,244px)!important}
+#game.round-phase:has(.hidden-answers) #wheelLabel{display:block!important;margin-bottom:auto!important}
+#game.round-phase #answers.round-mode:not(.hidden-answers){display:grid!important;width:100%!important;max-width:860px!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:12px!important}
+#game.round-phase .answer{min-width:0!important}
+#game.round-phase .answer:focus-within{border-color:#a58aff!important;box-shadow:0 0 0 3px #9461ff26!important}
+#game.round-phase .answer.answer-filled:not(:focus-within){border-color:#36cbd67a!important}
+#game.round-phase #reactionBar{position:relative!important;inset:auto!important;transform:none!important;max-width:100%!important;align-self:center!important;flex-wrap:wrap!important;height:auto!important}
+#game.round-phase :is(#timerHud,#status,#finishBtn,.scorebar){width:100%!important;max-width:860px!important}
+@media(max-width:850px){#game.round-phase #answers.round-mode:not(.hidden-answers){grid-template-columns:repeat(2,minmax(0,1fr))!important}}
+@media(max-width:560px){#game.round-phase .game-shell{gap:9px!important}#game.round-phase #answers.round-mode:not(.hidden-answers){grid-template-columns:minmax(0,1fr)!important;gap:9px!important}#game.round-phase #answers input{font-size:16px!important}}
+@media(prefers-reduced-motion:reduce){#game.round-phase #wheelArea,#game.round-phase #wheel{transition:none!important}}
+#game.round-phase:not(:has(.hidden-answers)) #wheelArea:is(.wheel-wrap)::before,#game.round-phase:not(:has(.hidden-answers)) #wheelArea::after{display:none!important}
+#game.round-phase #wheelArea{width:100%!important}
+#game.round-phase:has(.hidden-answers) #letter{width:86px!important;height:86px!important;font-size:46px!important}
 </style>
 </body></html>
