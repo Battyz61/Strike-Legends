@@ -1,6 +1,8 @@
 import { useState } from "react"
 import { ArrowRight, Gamepad2, Users, Copy, Check, X } from "lucide-react"
 
+declare global { interface Window { SESLER?: { hata: () => void; sync: () => void } } }
+
 const avatars = [
   {"name": "Kedi", "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" role=\"img\" aria-label=\"Kedi\"><circle cx=\"32\" cy=\"32\" r=\"29\" fill=\"#F6D98A\" stroke=\"#1C2F6B\" stroke-width=\"3\"/><g fill=\"none\" stroke=\"#1C2F6B\" stroke-width=\"3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path fill=\"#FFFFFF\" d=\"M17 17l9 7q6-2 12 0l9-7v19q-2 12-15 12T17 36z\"/><circle cx=\"26\" cy=\"33\" r=\"2.6\" fill=\"#1C2F6B\" stroke=\"none\"/><circle cx=\"38\" cy=\"33\" r=\"2.6\" fill=\"#1C2F6B\" stroke=\"none\"/><path d=\"M29 40q3 3 6 0M9 36l9 1M55 36l-9 1\"/></g></svg>"},
   {"name": "Baykuş", "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" role=\"img\" aria-label=\"Baykuş\"><circle cx=\"32\" cy=\"32\" r=\"29\" fill=\"#C9B8F0\" stroke=\"#1C2F6B\" stroke-width=\"3\"/><g fill=\"none\" stroke=\"#1C2F6B\" stroke-width=\"3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path fill=\"#FFFFFF\" d=\"M18 16q14 8 28 0v22q-2 12-14 12T18 38z\"/><circle cx=\"26\" cy=\"30\" r=\"6\"/><circle cx=\"38\" cy=\"30\" r=\"6\"/><circle cx=\"26\" cy=\"30\" r=\"2.6\" fill=\"#1C2F6B\" stroke=\"none\"/><circle cx=\"38\" cy=\"30\" r=\"2.6\" fill=\"#1C2F6B\" stroke=\"none\"/><path d=\"M29 39l3 4 3-4\"/></g></svg>"},
@@ -56,6 +58,7 @@ export default function App() {
     const code = joinCode.trim()
     if (!/^\d{6}$/.test(code)) {
       setError("6 haneli oda kodunu gir.")
+      window.SESLER?.hata()
       return
     }
     goToGame("join", guestName, code, avatar)
@@ -78,6 +81,7 @@ export default function App() {
     <main className="notebook-menu">
       <header className="notebook-heading">
         <h1>İsim Şehir</h1>
+        <button type="button" className="recent-name" data-sound-toggle ref={el=>{if(el)window.SESLER?.sync()}} aria-label="Sesi Kapat">🔊</button>
         <p>Kelime bul, puan topla, arkadaşlarınla yarış.</p>
         <div className="letter-tiles" aria-hidden="true"><span>A</span><span>K</span><span>?</span></div>
       </header>
