@@ -757,6 +757,7 @@ function setActiveScreen(screen){
 }
 function resetLocalGameState(){
  cancelAttempt();
+ clearAnswerDraft();
  connections.slice().forEach(c=>{if(c.local)c.close()});
  clearInterval(timerId);clearHostSession();clearGuestSession();
  if(reconnectTimer){clearTimeout(reconnectTimer);reconnectTimer=null}
@@ -1838,10 +1839,12 @@ function updateTimerHud(){
  if(timer){timer.classList.toggle('critical',seconds<=3);}
 }function selectedDuration(){return Number($('durationSelect')?.value||120)}
 function resumeActiveRound(data){
+ setActiveScreen('game');
  $('game').classList.remove('voting-phase','results-phase','final-phase');
  $('game').classList.add('round-phase');
  updateReactionBar();
  clearInterval(timerId);
+ timerId=null;
  roundState={token:++roundToken,phase:'round'};
  votingOpenedRound=0;
  const token=roundToken;
@@ -1851,17 +1854,20 @@ function resumeActiveRound(data){
  $('letter').textContent=letterNow;
  $('wheel').classList.remove('spinning');
  $('wheelLabel').textContent='Seçilen harf';
+ $('answers').classList.remove('hidden-answers','voting-mode','results-mode','final-mode','waiting-mode');
+ $('answers').classList.add('round-mode');
  $('answers').innerHTML=cats.map((c,idx)=>{
    const isLast=idx===cats.length-1;
    return '<div class="answer"><label>'+esc(c)+'</label><input maxlength="30" data-cat="'+esc(c)+'" placeholder="'+esc(c)+'..." autocomplete="off" autocorrect="off" autocapitalize="words" spellcheck="false" enterkeyhint="'+(isLast?'send':'next')+'"></div>';
  }).join('');
  if(isHost)persistHostSession();
- $('answers').classList.remove('hidden-answers');bindAnswerArena();
+ bindAnswerArena();
+ restoreAnswerDraft();
  $('timer').classList.remove('danger');
  $('timer').textContent=seconds+' sn';updateTimerHud();
  $('status').textContent='Cevaplarını '+letterNow+' harfiyle doldur.';
  $('finishBtn').style.display='';
- $('finishBtn').classList.remove('hidden');
+ $('finishBtn').classList.remove('hidden','waiting');
  $('finishBtn').textContent='Cevapları Gönder';
  $('finishBtn').disabled=false;
  $('finishBtn').classList.add('finish-pulse');
@@ -1878,6 +1884,7 @@ function resumeActiveRound(data){
 }
 function newRound(forcedLetter=null,announce=true){
  if(!cats.length){toast('Kategori seçilmedi.');return}
+ clearAnswerDraft();
  clearInterval(timerId);roundToken++;const token=roundToken;roundState={token,phase:'round'};votingOpenedRound=0;votingFinalizedRound=0;submittedPlayers={};playUiSound('start');votingDone={};localVotes={};remoteVotes={};const gameEl=$("game");if(gameEl){gameEl.classList.add('round-phase');gameEl.classList.remove('voting-phase','results-phase');}const answersEl=$("answers");if(answersEl){answersEl.classList.add('round-mode');answersEl.classList.remove('voting-mode','results-mode');}
  const pool=selectedLetters.length?selectedLetters:letters;
  let availableLetters=pool.filter(x=>!usedLetters.includes(x));
@@ -1956,6 +1963,68 @@ function startWheelSpin(token){
  }
  wheelSpinFrame=requestAnimationFrame(frame);
 }
+function answerDraftKey(){
+ return 'isim_sehir_answer_draft_v1';
+}
+function getAnswerDraftContext(){
+ return {
+  roomId:String(typeof roomId!=='undefined'&&roomId!=null?roomId:'').slice(0,64),
+  me:String(typeof me!=='undefined'&&me!=null?me:'').slice(0,64),
+  round:Number(typeof round!=='undefined'?round:0)||0,
+  letter:String(typeof letterNow!=='undefined'&&letterNow!=null?letterNow:'').slice(0,8)
+ };
+}
+function clearAnswerDraft(){
+ try{sessionStorage.removeItem(answerDraftKey());}catch{}
+}
+function saveAnswerDraft(){
+ if(typeof roundState==='object'&&roundState&&roundState.phase!=='round')return;
+ const box=$('answers');if(!box)return;
+ const ctx=getAnswerDraftContext();
+ if(!ctx.round||!ctx.letter)return;
+ const fields=[...box.querySelectorAll('input[data-cat]')].slice(0,32);
+ const items=fields.map(input=>({
+  cat:String(input.dataset.cat||'').slice(0,60),
+  val:String(input.value||'').slice(0,30)
+ }));
+ if(!items.some(item=>item.val)){clearAnswerDraft();return;}
+ try{
+  const raw=JSON.stringify({
+   roomId:ctx.roomId,
+   me:ctx.me,
+   round:ctx.round,
+   letter:ctx.letter,
+   answers:items
+  });
+  if(raw.length<=8192)sessionStorage.setItem(answerDraftKey(),raw);
+ }catch{}
+}
+function restoreAnswerDraft(){
+ const box=$('answers');if(!box)return;
+ const ctx=getAnswerDraftContext();
+ if(!ctx.round||!ctx.letter)return;
+ let draft=null;
+ try{
+  const raw=sessionStorage.getItem(answerDraftKey());
+  if(!raw||raw.length>8192)return;
+  draft=JSON.parse(raw);
+ }catch{return;}
+ if(!draft||typeof draft!=='object'||!Array.isArray(draft.answers))return;
+ if(draft.roomId!==ctx.roomId||draft.me!==ctx.me||Number(draft.round)!==ctx.round||draft.letter!==ctx.letter)return;
+ const byCat=new Map();
+ draft.answers.slice(0,32).forEach(item=>{
+  if(item&&typeof item.cat==='string'&&typeof item.val==='string'){
+   byCat.set(item.cat.slice(0,60),item.val.slice(0,30));
+  }
+ });
+ const fields=[...box.querySelectorAll('input[data-cat]')];
+ fields.forEach(input=>{
+  const cat=input.dataset.cat||'';
+  if(byCat.has(cat))input.value=byCat.get(cat);
+  const card=input.closest('.answer');
+  if(card)card.classList.toggle('answer-filled',!!input.value.trim());
+ });
+}
 function bindAnswerArena(){
  const box=$('answers');if(!box)return;
  box.classList.add('answers-live');
@@ -1963,6 +2032,7 @@ function bindAnswerArena(){
  fields.forEach((input,idx)=>{
   input.addEventListener('input',()=>{
    const card=input.closest('.answer');if(card)card.classList.toggle('answer-filled',!!input.value.trim());
+   saveAnswerDraft();
   });
   input.addEventListener('keydown',e=>{
    if(e.key==='Enter'){
