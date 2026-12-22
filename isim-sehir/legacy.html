@@ -756,6 +756,7 @@ function setActiveScreen(screen){
  if(typeof updateReactionBar==='function')updateReactionBar();
 }
 function resetLocalGameState(){
+ stopWheelSpin();
  cancelAttempt();
  clearAnswerDraft();
  connections.slice().forEach(c=>{if(c.local)c.close()});
@@ -1856,6 +1857,7 @@ function updateTimerHud(){
  if(timer){timer.classList.toggle('critical',seconds<=3);}
 }function selectedDuration(){return Number($('durationSelect')?.value||120)}
 function resumeActiveRound(data){
+ stopWheelSpin();
  setActiveScreen('game');
  $('game').classList.remove('voting-phase','results-phase','final-phase');
  $('game').classList.add('round-phase');
@@ -1946,7 +1948,10 @@ function stopWheelSpin(){
 function startWheelSpin(token){
  stopWheelSpin();
  const wheel=$('wheel');if(!wheel)return;
- wheel.classList.add('spinning');
+ // Respect the OS motion setting without changing reveal timing or round rules.
+ const reduceMotion=window.matchMedia?.('(prefers-reduced-motion: reduce)').matches===true;
+ if(!reduceMotion)wheel.classList.add('spinning');
+ else $('status').textContent='Harf seçiliyor...';
  window.__isWheelSpinning=true;
  const duration=4600;
  const start=performance.now();
@@ -1959,7 +1964,7 @@ function startWheelSpin(token){
   const elapsed=now-start;
   const t=Math.min(1,elapsed/duration);
   const currentDeg=ease(t)*turns*360;
-  wheel.style.setProperty('transform','rotate('+currentDeg+'deg)','important');
+  if(!reduceMotion)wheel.style.setProperty('transform','rotate('+currentDeg+'deg)','important');
   if(now-lastTickTime>=nextTickInterval&&t<0.95){
    lastTickTime=now;
    playUiSound('wheel_tick');
