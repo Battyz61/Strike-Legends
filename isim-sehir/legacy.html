@@ -65,6 +65,7 @@ button,input,select,textarea{font:inherit;color:inherit;min-width:0}button{curso
 #game.results-phase:not(.final-phase) .result-panel{padding-bottom:calc(var(--result-footer-height,120px) + 16px)}
 @media(max-width:700px){#game.results-phase:not(.final-phase) .result-actions{width:min(100%,528px)}}
 </style>
+<script src="/isim-sehir-sesler.js"></script>
 </head>
 <body><div class="istanbul-night" aria-hidden="true"></div><main class="wrap">
 <section class="hero main-menu"><span class="hero-logo-mark"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M37 4 13 36h16l-4 24 26-35H35z"/></svg></span><div class="hero-badge"><span class="badge-mark">+</span> ARKADAŞLARLA OYNA <i></i> TÜRKÇE</div><h1>İsim Şehir</h1><p class="hero-sub">Kelime bul, puan topla. Arkadaşlarınla yarış.</p></section>
@@ -83,13 +84,13 @@ button,input,select,textarea{font:inherit;color:inherit;min-width:0}button{curso
 </section>
 <div class="quick-info"><div class="quick-item"><b>Puan</b><span>Yeşil oy = +10</span></div><div class="quick-item"><b>Harf</b><span>Her tur yeni harf</span></div><div class="quick-item"><b>Çoklu</b><span>Arkadaşlarınla oyna</span></div></div>
 <section id="room" class="screen-room hidden"><div class="room-shell">
-<header class="room-header"><div><span class="room-eyebrow">İSİM ŞEHİR  /  LOBİ</span><h1>Oda <span>Hazır</span></h1><p>Oda kodunu paylaş, arkadaşlarını davet et.</p></div><div class="room-code-box"><span>ODA KODU</span><strong id="roomCode"></strong><div style="display:flex;gap:6px;"><button class="room-icon-btn" onclick="copyRoom(false)" title="Kodu Kopyala">Kopyala</button><button class="room-icon-btn" onclick="copyRoom(true)" title="Bağlantıyı Kopyala">Davet linki</button><button class="room-icon-btn" onclick="openGameMenu()">Menü</button></div></div></header>
+<header class="room-header"><div><span class="room-eyebrow">İSİM ŞEHİR  /  LOBİ</span><h1>Oda <span>Hazır</span></h1><p>Oda kodunu paylaş, arkadaşlarını davet et.</p></div><div class="room-code-box"><span>ODA KODU</span><strong id="roomCode"></strong><div style="display:flex;gap:6px;"><button class="room-icon-btn" onclick="copyRoom(false)" title="Kodu Kopyala">Kopyala</button><button class="room-icon-btn" onclick="copyRoom(true)" title="Bağlantıyı Kopyala">Davet linki</button><button class="room-icon-btn" onclick="openGameMenu()">Menü</button><button type="button" class="room-icon-btn mute-btn" data-sound-toggle aria-label="Sesi Kapat">🔊</button></div></div></header>
 <section class="room-surface roster"><div class="surface-heading"><div><span>OYUNCULAR</span><h2>Kimler burada?</h2></div><b id="playerCount">1 kişi</b></div><div id="players" class="players"></div><div class="room-status-row"><div id="netStatus" class="room-status">🌐 Oda bağlantısı hazırlanıyor...</div><button id="reconnectBtn" type="button" class="reconnect-btn hidden" onclick="forceReconnect()">🔄 Yeniden Bağlan</button></div></section>
 <section id="categoryPanel" class="room-surface"><div class="surface-heading"><div><span>TUR İÇERİĞİ</span><h2>Kategoriler</h2></div><em style="display:inline-flex;align-items:center;gap:6px"><svg width="16" height="12" viewBox="0 0 24 16" aria-hidden="true" style="border-radius:2px;display:inline-block"><rect width="24" height="16" fill="#E30A17"/><circle cx="10.2" cy="8" r="4" fill="#fff"/><circle cx="11.4" cy="8" r="3.2" fill="#E30A17"/><polygon points="15.2,8 13.7,8.5 14.3,7.1 13.3,6 14.7,6.1 15.2,4.8 15.7,6.1 17.1,6 16.1,7.1 16.7,8.5" fill="#fff"/></svg>Türkçe</em></div><div id="categoryOptions" class="category-options"></div><button class="subtle-action" onclick="shuffleCats()">Karıştır <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M7 17 17 7M7 7h10v10"/></svg></button><div class="selection-heading"><span style="display:inline-flex;align-items:center;gap:6px"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7V4h16v3M9 20h6M12 4v16"/></svg>HARF HAVUZU</span><strong id="letterSelectionCount">28 / 28 seçili</strong></div><div id="letterOptions" class="letter-options"></div><div class="selection-actions"><button onclick="selectAllLetters()">Tümünü Seç</button><button onclick="selectCommonLetters()">Yaygın Harfler</button></div></section>
 <section class="room-surface setup"><div class="surface-heading"><div><span>ODA KURALLARI</span><h2>Maç ayarları</h2></div></div><div id="roomSettingsSummary" class="room-settings-summary"></div><button id="botBtn" class="secondary-room-btn" onclick="addBot()">＋ Bot ekle</button></section>
 <footer class="room-start"><div><strong id="roomStartTitle">Hazır mısınız?</strong><span id="roomStartDesc">Herkes katıldığında oyunu başlat.</span></div><button id="startBtn" class="room-start-btn" onclick="startGame()">Oyunu Başlat →</button></footer>
 </div></section>
-<section id="game" class="screen-game hidden"><div class="game-shell"><header class="game-header"><div class="game-brand"><span></span> İsim Şehir</div><div style="display:flex;align-items:center;gap:8px;"><button id="muteBtn" class="room-icon-btn mute-btn" type="button" onclick="toggleAudioMute()" aria-label="Sesi Aç/Kapat" title="Ses Aç/Kapat">🔊</button><span id="roundNo" class="roundnum">1. Tur</span><button class="room-icon-btn" onclick="openGameMenu()">Menü</button></div></header><div id="gameNetBanner" class="game-net-banner hidden"><span id="gameNetText">🟠 Bağlantı kesildi — yeniden bağlanılıyor...</span><button type="button" class="reconnect-btn" onclick="forceReconnect()">🔄 Yeniden Bağlan</button></div><div id="wheelArea" class="wheel-wrap"><div class="wheel-pointer"></div><div id="wheel" class="wheel"><div id="letter" class="wheel-center">?</div></div><div id="wheelBurst" class="wheel-burst">HARF HAZIR</div></div><div id="wheelLabel" class="wheel-label">Harf seçiliyor...</div><div id="rushBanner" class="rush-banner hidden"><span class="rush-icon">🛑</span><span class="rush-kicker">İSİM ŞEHİR DURDU!</span><span id="rushText" class="rush-sub">Rakip bitirdi, son 15 saniye!</span></div>
+<section id="game" class="screen-game hidden"><div class="game-shell"><header class="game-header"><div class="game-brand"><span></span> İsim Şehir</div><div style="display:flex;align-items:center;gap:8px;"><button id="muteBtn" class="room-icon-btn mute-btn" type="button" data-sound-toggle aria-label="Sesi Aç/Kapat" title="Ses Aç/Kapat">🔊</button><span id="roundNo" class="roundnum">1. Tur</span><button class="room-icon-btn" onclick="openGameMenu()">Menü</button></div></header><div id="gameNetBanner" class="game-net-banner hidden"><span id="gameNetText">🟠 Bağlantı kesildi — yeniden bağlanılıyor...</span><button type="button" class="reconnect-btn" onclick="forceReconnect()">🔄 Yeniden Bağlan</button></div><div id="wheelArea" class="wheel-wrap"><div class="wheel-pointer"></div><div id="wheel" class="wheel"><div id="letter" class="wheel-center">?</div></div><div id="wheelBurst" class="wheel-burst">HARF HAZIR</div></div><div id="wheelLabel" class="wheel-label">Harf seçiliyor...</div><div id="rushBanner" class="rush-banner hidden"><span class="rush-icon">🛑</span><span class="rush-kicker">İSİM ŞEHİR DURDU!</span><span id="rushText" class="rush-sub">Rakip bitirdi, son 15 saniye!</span></div>
 <div class="timer-hud" id="timerHud"><div class="timer-row"><span>KALAN SÜRE</span><strong id="compactLetter"></strong><span id="compactDot" aria-hidden="true">·</span><strong id="timer">120 sn</strong></div><div class="timer-track"><div id="timerFill" class="timer-fill"></div></div></div><div id="livePlayerProgress" class="live-progress hidden" aria-live="polite"></div><div id="status" class="status">Cevaplarını seçilen harfle doldur.</div><div id="answers" class="answers"></div><button id="finishBtn" class="game-submit-btn" onclick="finishRound()">Cevapları Gönder →</button><div class="scorebar"><div class="score"><span>Toplam Puan</span><b id="myScore">0</b></div><div class="score"><span id="leaderLabel">Lider</span><span id="leaderName">—</span><b id="enemyScore">0</b></div><div class="score"><span>Bu Tur</span><b id="roundScore">0</b></div></div></div></section>
 </main>
 <div id="gameMenu" class="menu-overlay" onclick="if(event.target===this)closeGameMenu()"><div class="menu-box"><h2>Oyun Menüsü</h2><p>Oyundan çıkabilir, ana menüye dönebilir veya oyuna devam edebilirsin.</p><button class="btn cancel-btn" onclick="closeGameMenu()">Oyuna Devam Et</button><button class="btn secondary" onclick="returnToMainMenu()">Ana Menüye Dön</button><button class="btn danger-btn" onclick="leaveGame()">Odadan Çık</button></div></div><div id="roundTransition" class="round-transition" aria-hidden="true"><div class="round-transition-card"><div class="round-transition-kicker">YENİ TUR HAZIRLANIYOR</div><div id="roundTransitionTitle" class="round-transition-title">3. TUR</div><div id="roundTransitionSub" class="round-transition-sub">Harf hazırlanıyor...</div><div class="round-transition-progress"><span></span><span></span><span></span></div></div></div><div id="toast" class="toast"></div>
@@ -206,7 +207,7 @@ function leaveGame(){
  setActiveScreen('lobby');
  try{window.history.replaceState({},'',window.location.pathname)}catch(e){}
 }
-function toast(m){if(/hata|geçersiz|bulunamadı|dolu|başlatılamadı|kurulamadı/i.test(m))playUiSound('hata');const t=$('toast');if(!t)return;t.textContent=m;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),1800)}
+function toast(m,error=false){if(error)playUiSound('hata');const t=$('toast');if(!t)return;t.textContent=m;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),1800)}
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function makeCode(){return String(Math.floor(100000+Math.random()*900000))}
 function renderCategories(){
@@ -230,9 +231,9 @@ function renderCategories(){
  if(count)count.textContent=selectedLetters.length+' / '+letters.length+' seçili';
 }
 function toggleLetter(letter){
- if(!isHost){toast('Harf havuzunu sadece host değiştirebilir.');return}
+ if(!isHost){toast('Harf havuzunu sadece host değiştirebilir.',true);return}
  if(selectedLetters.includes(letter)){
-   if(selectedLetters.length===1){toast('En az 1 harf seçmelisin.');return}
+   if(selectedLetters.length===1){toast('En az 1 harf seçmelisin.',true);return}
    selectedLetters=selectedLetters.filter(x=>x!==letter);
  }else{
    selectedLetters.push(letter);
@@ -240,16 +241,16 @@ function toggleLetter(letter){
  }
  renderCategories();broadcastGameSettings();
 }
-function selectAllLetters(){if(!isHost){toast('Harf havuzunu sadece host değiştirebilir.');return}selectedLetters=[...letters];renderCategories();broadcastGameSettings();toast('Tüm harfler seçildi.')}
+function selectAllLetters(){if(!isHost){toast('Harf havuzunu sadece host değiştirebilir.',true);return}selectedLetters=[...letters];renderCategories();broadcastGameSettings();toast('Tüm harfler seçildi.')}
 function selectCommonLetters(){
- if(!isHost){toast('Harf havuzunu sadece host değiştirebilir.');return}
+ if(!isHost){toast('Harf havuzunu sadece host değiştirebilir.',true);return}
  selectedLetters=letters.filter(x=>!'IÖÜ'.includes(x));
  renderCategories();broadcastGameSettings();
  toast('Yaygın harfler seçildi.');
 }
 function toggleCat(cat){
- if(!isHost){toast('Kategorileri sadece host değiştirebilir.');return}
- if(cats.includes(cat)){if(cats.length===1){toast('En az 1 kategori seçmelisin.');return}cats=cats.filter(x=>x!==cat)}else cats.push(cat);
+ if(!isHost){toast('Kategorileri sadece host değiştirebilir.',true);return}
+ if(cats.includes(cat)){if(cats.length===1){toast('En az 1 kategori seçmelisin.',true);return}cats=cats.filter(x=>x!==cat)}else cats.push(cat);
  renderCategories();broadcastGameSettings();
 }
 function shuffleCats(){cats=[...allCats].sort(()=>Math.random()-.5).slice(0,Math.min(6,allCats.length));renderCategories();broadcastGameSettings();toast('Kategoriler karıştırıldı!')}
@@ -268,9 +269,9 @@ function enter(name,join){
  roomRejected=false;
  try{
   if(!join)clearHostSession();
-  if(!cats.length){toast('En az 1 kategori seçmelisin.');['createRoomBtn','joinRoomBtn'].forEach(id=>{const b=$(id);if(b){b.disabled=false;b.classList.remove('loading');}});return}
+  if(!cats.length){toast('En az 1 kategori seçmelisin.',true);['createRoomBtn','joinRoomBtn'].forEach(id=>{const b=$(id);if(b){b.disabled=false;b.classList.remove('loading');}});return}
   const requestedCode=join?String($('joinCode')?.value||'').trim().replace(/\s/g,''):'';
-  if(join&&!/^\d{6}$/.test(requestedCode)){toast('6 haneli oda kodunu gir.');['createRoomBtn','joinRoomBtn'].forEach(id=>{const b=$(id);if(b){b.disabled=false;b.classList.remove('loading');}});$('joinCode')?.focus();return}
+  if(join&&!/^\d{6}$/.test(requestedCode)){toast('6 haneli oda kodunu gir.',true);['createRoomBtn','joinRoomBtn'].forEach(id=>{const b=$(id);if(b){b.disabled=false;b.classList.remove('loading');}});$('joinCode')?.focus();return}
   me=(name||'Oyuncu').trim()||'Oyuncu';
   rememberName(me);rememberAvatar(myAvatar);
   if(join){try{sessionStorage.removeItem(GUEST_SESSION_KEY)}catch(e){}}
@@ -292,12 +293,12 @@ function enter(name,join){
    try{setupMultiplayer(join)}catch(e){
     console.error('setupMultiplayer:',e);
     const ns=$('netStatus');if(ns)ns.textContent='🟠 Oda arayüzü hazır — bağlantı başlatılamadı';
-    toast('Oda açıldı, bağlantı başlatılırken bir sorun oluştu.');
+    toast('Oda açıldı, bağlantı başlatılırken bir sorun oluştu.',true);
    }
   },0);
  }catch(err){
   console.error('enter:',err);
-  toast('Oda oluşturulurken bir hata oluştu. Tekrar dene.');
+  toast('Oda oluşturulurken bir hata oluştu. Tekrar dene.',true);
  }
 }
 function createRoom(){
@@ -308,7 +309,7 @@ function createRoom(){
   enter(name,false);
  }catch(err){
   console.error('createRoom:',err);
-  toast('Oda oluşturulamadı. Tekrar dene.');
+  toast('Oda oluşturulamadı. Tekrar dene.',true);
   if(btn){btn.disabled=false;btn.classList.remove('loading');}
  }
 }
@@ -318,7 +319,7 @@ function joinRoom(){
   enter(name,true);
  }catch(err){
   console.error('joinRoom:',err);
-  toast('Odaya katılınamadı. Sayfayı yenileyip tekrar dene.');
+  toast('Odaya katılınamadı. Sayfayı yenileyip tekrar dene.',true);
  }
 }
 const HOST_SESSION_KEY='isimSehirHostSessionV2';
@@ -444,7 +445,7 @@ function setConnectionUiState(level,message,showReconnect=false){
  }
 }
 function forceReconnect(){
- if(!roomId){toast('Aktif oda bulunamadı.');return}
+ if(!roomId){toast('Aktif oda bulunamadı.',true);return}
  if(isHost){
    try{
      if(peer&&!peer.destroyed){
@@ -569,7 +570,7 @@ function connectFreshToHost(){
          resetLocalGameState();
          setActiveScreen('lobby');
          if($('joinCode'))$('joinCode').value=code;
-         toast('Bu oda bulunamadı veya host odadan ayrıldı.');
+         toast('Bu oda bulunamadı veya host odadan ayrıldı.',true);
        }else if(!hostPeer?.open)fail();
      });
      p.on('disconnected',()=>{if(active()&&!hostPeer?.open)fail()});
@@ -612,7 +613,7 @@ function setupMultiplayer(join){
  if(join){connectFreshToHost();return}
  onlinePlayers[me]={name:me,host:true,avatar:myAvatar};
  renderPlayers();
- if(typeof Peer==='undefined'){const ns=document.getElementById('netStatus');if(ns)ns.textContent='Çevrimdışı (botlarla oynanabilir)';toast('Çok oyunculu bağlantı kütüphanesi yüklenemedi.');return}
+ if(typeof Peer==='undefined'){const ns=document.getElementById('netStatus');if(ns)ns.textContent='Çevrimdışı (botlarla oynanabilir)';toast('Çok oyunculu bağlantı kütüphanesi yüklenemedi.',true);return}
  try{
   peer=createPeer(roomId);
   peer.on('open',id=>{
@@ -634,7 +635,7 @@ function setupMultiplayer(join){
  }
  const msg='🔴 Bağlantı kurulamadı';
  setConnectionUiState('err',msg,true);
- toast(msg.replace('🔴 ',''));
+ toast(msg.replace('🔴 ',''),true);
 });
 peer.on('disconnected',()=>{
  setConnectionUiState('warn','🟠 Bağlantı yeniden kuruluyor...',true);
@@ -642,7 +643,7 @@ peer.on('disconnected',()=>{
 
 });
 
- }catch(err){console.error(err);toast('Çok oyunculu bağlantı başlatılamadı.')}
+ }catch(err){console.error(err);toast('Çok oyunculu bağlantı başlatılamadı.',true)}
 }
 function playerSnapshot(){
  return {
@@ -688,7 +689,6 @@ function bindConnection(conn){
       return;
     }
     if(data.type==='requestRematch'&&isHost){
-      playUiSound('dokun');
       showFloatingReaction('🔄',data.from||'Oyuncu','RÖVANŞ!');
       toast('🔥 '+(data.from||'Rakip')+' rövanş istiyor!');
       const btn=$('rematchBtn');
@@ -729,7 +729,7 @@ function bindConnection(conn){
      roomRejected=true;
      const limit=Number(data.limit||4);
      const ns=$('netStatus');if(ns)ns.textContent='🔴 Oda dolu — maksimum '+limit+' oyuncu';
-     toast('Oda dolu. Maksimum '+limit+' oyuncu.');
+     toast('Oda dolu. Maksimum '+limit+' oyuncu.',true);
      try{if(hostPeer)hostPeer.close()}catch(e){}
      hostPeer=null;
      return;
@@ -1103,7 +1103,7 @@ function broadcast(data){
 }
 async function copyRoom(asLink=false){
  const code=String(roomId||$('roomCode')?.textContent||'').trim();
- if(!code){toast('Oda kodu bulunamadı.');return}
+ if(!code){toast('Oda kodu bulunamadı.',true);return}
  const url=new URL('./',window.location.href);
  url.searchParams.set('join',code);
  const shareUrl=url.toString();
@@ -1148,10 +1148,10 @@ function updateHostControlsVisibility(){
  if(sd)sd.textContent=isHost?'Herkes katıldığında oyunu başlat.':'Oda ayarlarını herkes aynı anda görür.';
 }
 function addBot(){
- if(!isHost){toast('Sadece host bot ekleyebilir.');return}
+ if(!isHost){toast('Sadece host bot ekleyebilir.',true);return}
  const limit=Number($('playerLimit')?.value||4);
  const humanCount=Object.keys(onlinePlayers).length||1;
- if(humanCount+bots.length>=limit){toast('Oyuncu limiti dolu.');return}
+ if(humanCount+bots.length>=limit){toast('Oyuncu limiti dolu.',true);return}
  const nextNum=bots.reduce((m,b)=>{const n=Number(String(b.name||'').replace(/[^0-9]+/g,''));return Number.isFinite(n)?Math.max(m,n):m;},0)+1;
  bots.push({name:'Bot '+nextNum,score:0,answers:[],avatar:(bots.length+4)%AVATARS.length});
  renderPlayers();toast('🤖 Test botu eklendi')
@@ -1327,7 +1327,7 @@ function resumeActiveRound(data){
 }
 function newRound(forcedLetter=null,announce=true){
  renderLeaderScore();
- if(!cats.length){toast('Kategori seçilmedi.');return}
+ if(!cats.length){toast('Kategori seçilmedi.',true);return}
  clearAnswerDraft();
  clearInterval(timerId);roundToken++;const token=roundToken;roundState={token,phase:'round'};netAnswers={};netVotes={};votingOpenedRound=0;votingFinalizedRound=0;submittedPlayers={};votingDone={};localVotes={};remoteVotes={};const gameEl=$("game");if(gameEl){gameEl.classList.add('round-phase');gameEl.classList.remove('voting-phase','results-phase','final-phase');}const answersEl=$("answers");if(answersEl){answersEl.classList.add('round-mode');answersEl.classList.remove('voting-mode','results-mode');}
  const pool=selectedLetters.length?selectedLetters:letters;
@@ -1532,7 +1532,7 @@ function revealRound(token){
  // Always make the submission button visible again after wheel/reconnect.
  $('finishBtn').style.display='';$('finishBtn').classList.remove('hidden');$('finishBtn').textContent='Cevapları Gönder';$('finishBtn').disabled=false;$('finishBtn').onclick=finishRound;
  renderLiveProgress();
- timerId=setInterval(()=>{seconds--;$('timer').textContent=seconds+' sn';if(seconds<=10)$('timer').classList.add('danger');if(seconds<=3)$('timer').classList.add('critical');updateTimerHud();if(seconds<=0)finishRound()},1000);
+ timerId=setInterval(()=>{seconds--;$('timer').textContent=seconds+' sn';if(seconds<=10)$('timer').classList.add('danger');if(seconds<=3)$('timer').classList.add('critical');if(seconds>0&&seconds<=10)playUiSound('saat');updateTimerHud();if(seconds<=0)finishRound()},1000);
 }
 function pickForLetter(cat){const bank={İsim:{A:'Ahmet',B:'Burak',M:'Mert',S:'Selin'},Şehir:{A:'Ankara',B:'Bursa',T:'Trabzon',İ:'İzmir'},Hayvan:{A:'At',K:'Kedi',M:'Maymun',T:'Tavşan'},Bitki:{A:'Armut',L:'Lale',N:'Nane',Ç:'Çam'},Eşya:{M:'Masa',K:'Kalem',S:'Saat',T:'Telefon'},Ülke:{A:'Almanya',İ:'İtalya',J:'Japonya',T:'Türkiye'}};return bank[cat]?.[letterNow]||letterNow+' örnek'}
 function answerForCategory(list,cat){
@@ -1624,7 +1624,7 @@ function finishRound(){
  // authoritative transition point for the host.
  if(isHost&&allPlayersSubmitted())openVotingForEveryone();
  }else{
-   if(!hostPeer||(!hostPeer.open&&!hostPeer.peer)){toast('🔴 Oda bağlantısı koptu, yeniden bağlanıyor...');$('finishBtn').disabled=false;sendNet({type:'answers',round,answers:{[me]:mine}});return}
+   if(!hostPeer||(!hostPeer.open&&!hostPeer.peer)){toast('🔴 Oda bağlantısı koptu, yeniden bağlanıyor...',true);$('finishBtn').disabled=false;sendNet({type:'answers',round,answers:{[me]:mine}});return}
    const sent=sendNet({type:'answers',round,from:me,answers:{[me]:mine},submitted:{[me]:true},players:Object.keys(onlinePlayers)});
    // Keep our local canonical copy while the host distributes the full map.
    netAnswers[me]=mine;submittedPlayers[me]=true;roundState.phase='waiting-players';persistGuestSession();
@@ -2042,7 +2042,7 @@ function completeVoting(){
  const myRows=rows.filter(r=>r.querySelector('[data-vote-action]'));
  const unvoted=myRows.filter(r=>!r.dataset.vote);
  if(unvoted.length){
-   toast('Tüm cevaplara oy vermelisin.');
+   toast('Tüm cevaplara oy vermelisin.',true);
    $('status').textContent=`⚠️ ${unvoted.length} eksik oy kaldı — tüm cevapları değerlendir.`;
    $('finishBtn').classList.remove('votes-complete','votes-waiting');
    const first=unvoted[0];
@@ -2298,65 +2298,8 @@ document.addEventListener('DOMContentLoaded',()=>{setInterval(updateReactionBar,
 });
 </script><script>
 
-window.__uiMuted=false;
-try{window.__uiMuted=localStorage.getItem('isimSehirMuted')==='true'}catch(e){}
-function updateMuteButtonUI(){
- const btn=$('muteBtn');
- if(btn){
-  btn.innerHTML=window.__uiMuted?'🔇':'🔊';
-  btn.classList.toggle('muted',!!window.__uiMuted);
-  btn.setAttribute('aria-label',window.__uiMuted?'Sesi Aç':'Sesi Kapat');
-  btn.setAttribute('title',window.__uiMuted?'Sesi Aç':'Sesi Kapat');
- }
-}
-function toggleAudioMute(){
- window.__uiMuted=!window.__uiMuted;
- SESLER.mute(window.__uiMuted);if(!window.__uiMuted)unlockNotebookAudio();
- try{localStorage.setItem('isimSehirMuted',String(window.__uiMuted))}catch(e){}
- updateMuteButtonUI();
- toast(window.__uiMuted?'🔇 Sesler kapatıldı':'🔊 Sesler açıldı');
-}
-
-const SESLER = (() => {
- let ctx, master, active = new Set();
- const ac = () => {
-  const AC=window.AudioContext||window.webkitAudioContext;
-  if(!AC)return null;
-  if(!ctx||ctx.state==='closed'){ctx=new AC();master=ctx.createGain();master.gain.value=window.__uiMuted?0:0.65;master.connect(ctx.destination);}
-  if(ctx.state!=='running')ctx.resume().catch(()=>{});
-  return ctx;
- };
- const zarf=(c,t,sure,siddet)=>{const g=c.createGain();g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(siddet,t+0.008);g.gain.exponentialRampToValueAtTime(0.0001,t+sure);g.connect(master);return g;};
- const track=(s,g,f)=>{active.add(s);s.onended=()=>{active.delete(s);try{s.disconnect();g.disconnect();if(f)f.disconnect()}catch(e){}};};
- const hisirti=(gecikme,sure,f1,f2,siddet)=>{const c=ac();if(!c)return;const t=c.currentTime+gecikme,b=c.createBuffer(1,Math.ceil(c.sampleRate*sure),c.sampleRate),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;const s=c.createBufferSource(),f=c.createBiquadFilter(),g=zarf(c,t,sure,siddet);s.buffer=b;f.type="bandpass";f.Q.value=1.2;f.frequency.setValueAtTime(f1,t);f.frequency.exponentialRampToValueAtTime(f2,t+sure);s.connect(f);f.connect(g);track(s,g,f);s.start(t);};
- const nota=(gecikme,hz,sure,siddet,tip="sine")=>{const c=ac();if(!c)return;const t=c.currentTime+gecikme,o=c.createOscillator(),g=zarf(c,t,sure,siddet);o.type=tip;o.frequency.value=hz;o.connect(g);track(o,g);o.start(t);o.stop(t+sure);};
- const zil=(g,hz)=>{nota(g,hz,0.7,0.25);nota(g,hz*2.76,0.35,0.08);};
- return {
- unlock:()=>{if(!window.__uiMuted)ac();},
- mute:(muted)=>{if(master)master.gain.value=muted?0:0.65;if(muted){for(const s of active){try{s.stop()}catch(e){}}active.clear();}},
- dokun:()=>hisirti(0,0.05,2500,1800,0.5),
- cark:()=>nota(0,1400,0.03,0.12,"triangle"),
- harf:()=>{nota(0,140,0.18,0.6);hisirti(0,0.08,900,400,0.5);},
- gonder:()=>hisirti(0,0.35,700,4000,0.5),
- saat:()=>nota(0,900,0.05,0.18,"square"),
- dur:()=>{zil(0,880);zil(0.18,880);zil(0.36,880);},
- puan:()=>{zil(0,660);zil(0.12,880);zil(0.24,1320);},
- hata:()=>{hisirti(0,0.12,3000,1500,0.6);hisirti(0.13,0.14,1500,3000,0.6);},
- katil:()=>{nota(0,520,0.12,0.2,"triangle");nota(0.1,780,0.18,0.2,"triangle");}
- };
-})();
-let lastWheelSound=0;
-function playUiSound(kind='dokun'){
- try{if(window.__uiMuted||document.visibilityState==='hidden')return;
- if(kind==='cark'){const now=performance.now();if(now-lastWheelSound<28)return;lastWheelSound=now;}
- SESLER[kind]?.();
- }catch(e){}
-}
-function unlockNotebookAudio(){try{SESLER.unlock()}catch(e){}}
-document.addEventListener('pointerdown',unlockNotebookAudio,true);
-document.addEventListener('touchend',unlockNotebookAudio,true);
-document.addEventListener('keydown',unlockNotebookAudio,true);
-document.addEventListener('click',e=>{if(e.target.closest?.('button:not(:disabled)')&&!e.target.closest('#muteBtn'))playUiSound('dokun');},true);
+function updateMuteButtonUI(){window.SESLER?.sync()}
+function playUiSound(kind){window.SESLER?.[kind]?.()}
 
 function triggerReaction(emoji, text=''){
  showFloatingReaction(emoji, me, text);
@@ -2395,7 +2338,6 @@ function showFloatingReaction(emoji, sender, text=''){
  el.style.setProperty('--rot', rot + 'deg');
 
  container.appendChild(el);
- playUiSound('dokun');
 
  setTimeout(() => {
    if (el.parentNode) el.parentNode.removeChild(el);
@@ -2460,7 +2402,7 @@ function showRoundTransition(done){
       }
       if(mode==='create') createRoom(); else joinRoom();
       window.history.replaceState({},'',window.location.pathname);
-    }catch(err){ console.error('React lobby bridge:',err); toast('Lobi bağlantısında bir sorun oluştu. Tekrar dene.'); }
+    }catch(err){ console.error('React lobby bridge:',err); toast('Lobi bağlantısında bir sorun oluştu. Tekrar dene.',true); }
   }
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>{bootReactLobbyBridge();updateMuteButtonUI();},{once:true});
   else { setTimeout(bootReactLobbyBridge,0); setTimeout(updateMuteButtonUI,0); }
