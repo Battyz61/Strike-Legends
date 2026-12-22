@@ -641,7 +641,7 @@ body, input, button, select, textarea {
 .timer-hud.rush-active{border-color:rgba(239,68,68,.7)!important;box-shadow:0 0 30px rgba(239,68,68,.3)!important;animation:timerPulse .5s ease-in-out infinite alternate!important}
 </style>
 </head>
-<body><main class="wrap">
+<body><div class="istanbul-night" aria-hidden="true"></div><main class="wrap">
 <section class="hero main-menu"><span class="hero-logo-mark"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M37 4 13 36h16l-4 24 26-35H35z"/></svg></span><div class="hero-badge"><span class="badge-mark">+</span> ARKADAŞLARLA OYNA <i></i> TÜRKÇE</div><h1>İsim Şehir</h1><p class="hero-sub">Harfini seç, cevaplarını doldur, arkadaşlarının cevaplarını değerlendir ve en yüksek puanı topla.</p></section>
 <section id="lobby" class="grid">
 <div class="card menu-card"><div class="card-icon"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M24 6v10M24 32v10M6 24h10M32 24h10M11 11l7 7M30 30l7 7M37 11l-7 7M18 30l-7 7"/><circle cx="24" cy="24" r="8"/></svg></div><h2>Oda Kur</h2><p>Sen host ol, ayarları belirle ve oda kodunu arkadaşlarınla paylaş.</p><div class="name-hint"><span>Oyuncu adı</span><span id="hostRecent"></span></div><input id="hostName" class="input" maxlength="18" placeholder="Adını yaz"><div class="avatar-picker-label">Avatarını seç</div><div id="hostAvatarGrid" class="avatar-grid"></div><div class="setup-settings">
@@ -3051,14 +3051,7 @@ body.vortex-page{background:radial-gradient(circle at 50% -10%,rgba(139,92,246,.
 </style><style id="vortex-bg-style">
 #vortex-bg{position:fixed;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none;opacity:.72;mix-blend-mode:screen}
 body.vortex-ready{background:#03040b!important}
-</style><script id="vortex-bg-script">
-(()=>{const c=document.createElement('canvas');c.id='vortex-bg';document.body.prepend(c);document.body.classList.add('vortex-ready');const x=c.getContext('2d');let w=0,h=0,t=0,ps=[];const count=420,TAU=Math.PI*2;
-function resize(){w=c.width=innerWidth*devicePixelRatio;h=c.height=innerHeight*devicePixelRatio;c.style.width=innerWidth+'px';c.style.height=innerHeight+'px';ps=[];for(let i=0;i<count;i++)ps.push(p());}
-function p(){return{x:Math.random()*w,y:h*.5+(Math.random()-.5)*Math.min(h*.65,700),vx:0,vy:0,life:Math.random()*180,ttl:70+Math.random()*150,s:0.3+Math.random()*1.7,r:.5+Math.random()*1.8,h:235+Math.random()*95}}
-function noise(a,b){return Math.sin(a*1.7+Math.sin(b*1.3+t*.0012))*Math.cos(b*1.2-a*.7+t*.0008)}
-function frame(){t++;x.clearRect(0,0,w,h);x.globalCompositeOperation='lighter';for(const q of ps){const n=noise(q.x*.003,q.y*.003)*TAU;q.vx+=(Math.cos(n)-q.vx)*.045;q.vy+=(Math.sin(n)-q.vy)*.045;const ox=q.x,oy=q.y;q.x+=q.vx*q.s*2.2;q.y+=q.vy*q.s*2.2;q.life++;const fade=Math.min(1,q.life/18,q.ttl/q.life);x.strokeStyle='hsla('+q.h+',100%,65%,'+Math.max(0,fade*.18)+')';x.lineWidth=q.r; x.beginPath();x.moveTo(ox,oy);x.lineTo(q.x,q.y);x.stroke();if(q.x<0||q.x>w||q.y<0||q.y>h||q.life>q.ttl)Object.assign(q,p())}requestAnimationFrame(frame)}
-addEventListener('resize',resize,{passive:true});resize();frame()})();
-</script><script id="react-lobby-bridge">
+</style><script id="react-lobby-bridge">
 (()=> {
   function bootReactLobbyBridge(){
     try{
@@ -3121,7 +3114,7 @@ addEventListener('resize',resize,{passive:true});resize();frame()})();
  #room .room-code-big{font-size:clamp(32px,10vw,43px)!important}
  #room #categoryPanel{padding:13px!important}
 }
-</style><style id="vortex-page-theme">body.vortex-page{background:#03040b!important}#legacyVortexBg{position:fixed;inset:0;z-index:0;pointer-events:none;opacity:.72;transition:opacity .35s ease}#legacyVortexBg canvas{display:block;width:100%;height:100%}#room,#game{position:relative;z-index:2}#room>.card,#game{background:linear-gradient(165deg,rgba(14,18,34,.98),rgba(7,9,18,.99))!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}#gameMenu,#roundTransition,#toast{z-index:100}.vortex-page::after{content:"";position:fixed;inset:0;z-index:1;pointer-events:none;background:radial-gradient(circle at 50% 42%,transparent 20%,rgba(3,4,11,.34) 75%,rgba(3,4,11,.58) 100%)}@media(max-width:700px){#legacyVortexBg{opacity:.58}}</style><script id="legacy-vortex-background">(function(){const screens=['room','game'];const root=document.body;const canvas=document.createElement('canvas');canvas.id='legacyVortexBg';const ctx=canvas.getContext('2d');if(!ctx)return;root.insertBefore(canvas,root.firstChild);let w=0,h=0,dpr=1,tick=0;const particles=[];const count=Math.min(70,Math.max(35,Math.floor(window.innerWidth*.06)));const resize=()=>{w=innerWidth;h=innerHeight;dpr=Math.min(devicePixelRatio||1,1.5);canvas.width=w*dpr;canvas.height=h*dpr;canvas.style.width=w+'px';canvas.style.height=h+'px';ctx.setTransform(dpr,0,0,dpr,0,0)};const reset=p=>{p.x=Math.random()*w;p.y=h*.5+(Math.random()-.5)*Math.min(h*.8,900);p.vx=0;p.vy=0;p.life=Math.random()*p.ttl;p.ttl=60+Math.random()*160;p.speed=.35+Math.random()*1.15;p.r=.6+Math.random()*1.7;p.h=220+Math.random()*100};for(let i=0;i<count;i++){const p={ttl:100};reset(p);particles.push(p)}const active=()=>screens.some(id=>{const e=document.getElementById(id);return e&&getComputedStyle(e).display!=='none'&&!e.classList.contains('hidden')});const draw=()=>{tick++;const on=active();root.classList.toggle('vortex-page',on);canvas.style.opacity=on?'1':'0';if(window.__isWheelSpinning){requestAnimationFrame(draw);return}ctx.clearRect(0,0,w,h);if(on){ctx.save();ctx.globalCompositeOperation='lighter';for(const p of particles){const n=Math.sin(p.x*.0062+tick*.006)+Math.cos(p.y*.0048-tick*.004);p.vx+=(Math.cos(n*3.2)*.018-p.vx*.035);p.vy+=(Math.sin(n*3.2)*.018-p.vy*.035);const x2=p.x+p.vx*p.speed*2.2,y2=p.y+p.vy*p.speed*2.2;p.life++;const fade=Math.min(1,p.life/18)*Math.min(1,(p.ttl-p.life)/22);ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(x2,y2);ctx.lineWidth=p.r;ctx.lineCap='round';ctx.strokeStyle='hsla('+p.h+',95%,68%,'+(Math.max(0,fade)*.32)+')';ctx.stroke();p.x=x2;p.y=y2;if(p.x<0||p.x>w||p.y<0||p.y>h||p.life>p.ttl)reset(p)}ctx.restore()}requestAnimationFrame(draw)};resize();addEventListener('resize',resize,{passive:true});draw()})();</script><style id="final-unified-theme">
+</style><style id="vortex-page-theme">body.vortex-page{background:#03040b!important}#legacyVortexBg{position:fixed;inset:0;z-index:0;pointer-events:none;opacity:.72;transition:opacity .35s ease}#legacyVortexBg canvas{display:block;width:100%;height:100%}#room,#game{position:relative;z-index:2}#room>.card,#game{background:linear-gradient(165deg,rgba(14,18,34,.98),rgba(7,9,18,.99))!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}#gameMenu,#roundTransition,#toast{z-index:100}.vortex-page::after{content:"";position:fixed;inset:0;z-index:1;pointer-events:none;background:radial-gradient(circle at 50% 42%,transparent 20%,rgba(3,4,11,.34) 75%,rgba(3,4,11,.58) 100%)}@media(max-width:700px){#legacyVortexBg{opacity:.58}}</style><style id="final-unified-theme">
 /* SINGLE SOURCE OF TRUTH: React main-menu visual language */
 :root{--ui-bg:#03040b;--ui-surface:#090b15;--ui-surface-2:#101426;--ui-border:rgba(255,255,255,.09);--ui-text:#f7f8fc;--ui-muted:rgba(255,255,255,.52);--ui-primary:#8b5cf6;--ui-primary-2:#6858ff;--ui-cyan:#22d3ee}
 body.vortex-page{background:radial-gradient(circle at 50% -10%,rgba(139,92,246,.18),transparent 38%),radial-gradient(circle at 100% 60%,rgba(34,211,238,.08),transparent 32%),var(--ui-bg)!important;color:var(--ui-text)!important}
@@ -5262,5 +5255,85 @@ body:has(#reactionBar:not(.hidden)) .toast {
  #game.voting-phase #answers .vote-player .ai-info{grid-area:2/1!important}
  #game.voting-phase #answers .vote-player .ai-info.open{grid-area:3/1/4/3!important}
 }
+</style>
+<style id="match-istanbul">
+.istanbul-night {
+  isolation:isolate;
+  position:fixed;inset:0;z-index:0;pointer-events:none;
+  align-items:center;
+  min-height:100svh;
+  background:radial-gradient(ellipse at 74% 12%,#35306488,transparent 47%),linear-gradient(#080d22,#191b42 55%,#4b3c72 83%,#0a1025);
+}
+.istanbul-night > .z-10 {width:100%}
+.istanbul-night::before,.istanbul-night::after{
+  content:"";position:fixed;inset:0;pointer-events:none;
+}
+.istanbul-night::before{
+  background:
+    radial-gradient(circle at 14% 35%,#faf2cf 1px,transparent 1.7px) 0 0/257px 229px,
+    radial-gradient(circle at 74% 12%,#d1d7ffae .8px,transparent 1.3px) 0 0/119px 137px,
+    radial-gradient(circle at 22% 85%,#dec2ff80 .7px,transparent 1.4px) 0 0/181px 93px,
+    radial-gradient(circle at 66% 41%,#c5ceff85 .7px,transparent 1.2px) 0 0/87px 167px;
+}
+.istanbul-night::after{
+  top:auto;height:max(350px,27.7778vw);transform:scaleX(-1);
+  background:radial-gradient(ellipse 14% 46% at 63.1% 38.8%,#29234c 44%,transparent 100%),linear-gradient(180deg,#101638 0%,#171938b8 30%,#14173566 65%,#04092388),url('/bogaz.svg') center bottom/cover no-repeat;
+  mask-image:linear-gradient(transparent,rgba(0,0,0,.28) 51%,#000 69%);
+}
+@media(max-width:1024px){
+  .istanbul-night::after{background-size:cover;background-position:80% bottom}
+}
+
+html body:has(.istanbul-night){background:#080d22!important}
+body .wrap{position:relative!important;z-index:2!important;background:transparent!important}
+body #game:not(.hidden),body #room:not(.hidden){background:transparent!important}
+body #game#game .game-shell,body #room#room .room-shell{
+ background:linear-gradient(150deg,#131931f7,#0a1022f5)!important;border:1px solid #ffffff24!important;
+ box-shadow:0 20px 70px #03071866!important;border-radius:24px!important
+}
+body #room#room .room-header,body #game#game .game-header,
+body #game#game #answers .vote-header,body #game#game #answers .result-hero{
+ background:linear-gradient(90deg,#111637 5%,#151837e8 35%,#12193242 78%),url("/bogaz.svg") right 45%/auto 150% no-repeat,#151738!important;
+ border:1px solid #7368ad88!important;border-radius:18px!important;overflow:hidden
+}
+body #room#room .room-header{padding:22px!important;background-size:cover,auto 115%,cover!important}
+body #room#room .room-code-box{background:#0a1126e8!important;border:1px solid #9a8be35c!important}
+body #room#room .room-header h1 span,body #room #roomCode{color:#ffe1a4!important;-webkit-text-fill-color:#ffe1a4!important}
+body #room#room :is(.room-surface,.room-start),body #game#game :is(#timerHud,#status,.score){
+ background:#10182eeb!important;border-color:#303953!important
+}
+body #room#room :is(.cat-chip,.letter-chip).active{background:#29234c!important;color:#ece8ff!important;border-color:#8f77e8!important}
+body #room#room :is(.surface-heading span,.room-eyebrow,.selection-heading span){color:#76e4db!important}
+body #game#game .game-header{padding:12px 16px!important;min-height:68px!important;background-position:center,65% 59%,center!important;background-size:cover,auto 230%,cover!important}
+body #game#game .game-header button{background:#0b1026ef!important;color:white!important}
+body #game#game #answers :is(.vote-header,.result-hero){background-image:linear-gradient(90deg,#10163bef,#10162adb 46%,#12163545),url('/bogaz.svg')!important;background-size:cover,cover!important;background-position:center,center 56%!important}
+body #game#game #answers .result-hero{background-image:linear-gradient(90deg,#10163799,#10152be8 48%,#10152b66),url('/bogaz.svg')!important}
+body #game#game #answers .big-score{color:#ffdfa4!important;-webkit-text-fill-color:#ffdfa4!important}
+body #game#game #answers .vote-letter-badge{background:#0c172be8!important}
+body #game#game #answers :is(.vote-category,.answer,.answer-result,.leader-row:not(.is-winner)){background:#121d34!important;border-color:#2b3954!important}
+body #game#game .game-intro h1{color:#ffdfa4!important}
+body #game#game #wheel{filter:none}
+body #room#room #startBtn,body #game#game :is(.result-next,.rematch-btn,#finishBtn:not(:disabled):not(.waiting)){background:linear-gradient(105deg,#694de1,#923fde)!important;color:white!important}
+@media(max-width:650px){
+ body #room#room .room-header{padding:14px!important;background-size:cover,auto 100%,cover!important}
+ body #game#game .game-header{padding:8px!important;min-height:54px!important}
+ body #game#game #answers .vote-header{background-image:linear-gradient(100deg,#0e1439f0,#141632ac),url('/bogaz.svg')!important}
+ body #game#game #answers .vote-help{color:#e1e6f5!important}
+}
+
+body #game#game:is(.voting-phase,.results-phase) .game-header{background:linear-gradient(105deg,#151932,#202149)!important;min-height:52px!important;padding-block:8px!important}
+body #game#game.round-phase .game-header{background-size:cover,cover,cover!important;background-position:center,center 58%,center!important}
+body #gameMenu .menu-box,body #quickChatMenu,body #lobby .menu-card{background:linear-gradient(150deg,#191c3d,#0c1226)!important;border:1px solid #494275!important;border-radius:20px!important;color:#f5f6ff!important}
+body #gameMenu .menu-box h2,body #roundTransitionTitle{color:#ffe1a4!important}
+body #gameMenu .cancel-btn{background:linear-gradient(110deg,#694de1,#923fde)!important;color:white!important}
+body #roundTransition .round-transition-card{background:linear-gradient(#10142ec9,#10132ec9),url('/bogaz.svg') center/cover!important;border:1px solid #7169a8!important}
+body #roundTransition .round-transition-kicker{color:#85efe7!important}
+@media(max-width:650px){
+ body #room#room .room-header{background-image:linear-gradient(90deg,#10132ff5,#151938ba 53%,#13172e42),url('/bogaz.svg')!important}
+ body #room#room .room-header h1{text-shadow:0 2px 10px #090d24!important}
+ body #room#room #reactionBar{flex-wrap:wrap!important;height:auto!important;gap:4px!important}
+ body #room#room #reactionBar>button{flex-shrink:0!important;width:32px!important;height:32px!important}
+}
+
 </style>
 </body></html>
