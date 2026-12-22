@@ -2,14 +2,14 @@ import { useState } from "react"
 import { ArrowRight, Gamepad2, Users, Copy, Check, X } from "lucide-react"
 
 const avatars = [
-  { name: "Nova", bg: "#6d5dfc", fg: "#d9d5ff", shape: "M24 8a7 7 0 1 0 0 14 7 7 0 0 0 0-14Zm-11 28c1-7 5-10 11-10s10 3 11 10" },
-  { name: "Pulse", bg: "#14b8a6", fg: "#bffcf2", shape: "M24 7l3 11 10 3-10 3-3 12-3-12-10-3 10-3z" },
-  { name: "Vega", bg: "#f97316", fg: "#ffe0c2", shape: "M24 7l4 8 9 1-7 6 2 9-8-5-8 5 2-9-7-6 9-1z" },
-  { name: "Orbit", bg: "#06b6d4", fg: "#c8f8ff", shape: "M24 7a17 17 0 1 0 0 34 17 17 0 0 0-0-34Zm0 7a10 10 0 1 1 0 20 10 10 0 0 1 0-20Z" },
-  { name: "Flux", bg: "#e11d48", fg: "#ffd0db", shape: "M14 13h20l-3 22H17zM18 9h12M20 18h8M20 24h8" },
-  { name: "Echo", bg: "#8b5cf6", fg: "#e9ddff", shape: "M11 24c0-8 6-14 13-14s13 6 13 14-6 14-13 14-13-6-13-14Zm7 0h12M24 17v14" },
-  { name: "Lumen", bg: "#eab308", fg: "#fff2ad", shape: "M24 6l3 12 11 6-11 6-3 12-3-12-11-6 11-6z" },
-  { name: "Astra", bg: "#3b82f6", fg: "#d9e9ff", shape: "M24 7l3 8 8 3-8 3-3 8-3-8-8-3 8-3z" },
+  {"name": "Kedi", "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" role=\"img\" aria-label=\"Kedi\"><circle cx=\"32\" cy=\"32\" r=\"29\" fill=\"#F6D98A\" stroke=\"#1C2F6B\" stroke-width=\"3\"/><g fill=\"none\" stroke=\"#1C2F6B\" stroke-width=\"3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path fill=\"#FFFFFF\" d=\"M17 17l9 7q6-2 12 0l9-7v19q-2 12-15 12T17 36z\"/><circle cx=\"26\" cy=\"33\" r=\"2.6\" fill=\"#1C2F6B\" stroke=\"none\"/><circle cx=\"38\" cy=\"33\" r=\"2.6\" fill=\"#1C2F6B\" stroke=\"none\"/><path d=\"M29 40q3 3 6 0M9 36l9 1M55 36l-9 1\"/></g></svg>"},
+  {"name": "Baykuş", "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" role=\"img\" aria-label=\"Baykuş\"><circle cx=\"32\" cy=\"32\" r=\"29\" fill=\"#C9B8F0\" stroke=\"#1C2F6B\" stroke-width=\"3\"/><g fill=\"none\" stroke=\"#1C2F6B\" stroke-width=\"3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path fill=\"#FFFFFF\" d=\"M18 16q14 8 28 0v22q-2 12-14 12T18 38z\"/><circle cx=\"26\" cy=\"30\" r=\"6\"/><circle cx=\"38\" cy=\"30\" r=\"6\"/><circle cx=\"26\" cy=\"30\" r=\"2.6\" fill=\"#1C2F6B\" stroke=\"none\"/><circle cx=\"38\" cy=\"30\" r=\"2.6\" fill=\"#1C2F6B\" stroke=\"none\"/><path d=\"M29 39l3 4 3-4\"/></g></svg>"},
+  {"name": "Balık", "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" role=\"img\" aria-label=\"Balık\"><circle cx=\"32\" cy=\"32\" r=\"29\" fill=\"#A9D8EC\" stroke=\"#1C2F6B\" stroke-width=\"3\"/><g fill=\"none\" stroke=\"#1C2F6B\" stroke-width=\"3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path fill=\"#FFFFFF\" d=\"M13 32q13-18 30 0-17 18-30 0zM43 32l10-9v18z\"/><circle cx=\"23\" cy=\"29\" r=\"2.6\" fill=\"#1C2F6B\" stroke=\"none\"/><path d=\"M31 25q5 7 0 14\"/></g></svg>"},
+  {"name": "Kaktüs", "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" role=\"img\" aria-label=\"Kaktüs\"><circle cx=\"32\" cy=\"32\" r=\"29\" fill=\"#BFE3C3\" stroke=\"#1C2F6B\" stroke-width=\"3\"/><g fill=\"none\" stroke=\"#1C2F6B\" stroke-width=\"3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path fill=\"#6FB583\" d=\"M27 43V18q5-7 10 0v25z\"/><path d=\"M27 33q-10 0-10-10M37 29q10 0 10-9\"/><path fill=\"#E58A5F\" d=\"M21 43h22l-4 11H25z\"/></g></svg>"},
+  {"name": "Roket", "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" role=\"img\" aria-label=\"Roket\"><circle cx=\"32\" cy=\"32\" r=\"29\" fill=\"#F5B7AE\" stroke=\"#1C2F6B\" stroke-width=\"3\"/><g fill=\"none\" stroke=\"#1C2F6B\" stroke-width=\"3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path fill=\"#FFFFFF\" d=\"M32 11q14 13 8 33H24q-6-20 8-33z\"/><circle cx=\"32\" cy=\"27\" r=\"5\"/><path d=\"M24 35l-8 12 9-2M40 35l8 12-9-2M29 50v5M35 50v5\"/></g></svg>"},
+  {"name": "Hayalet", "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" role=\"img\" aria-label=\"Hayalet\"><circle cx=\"32\" cy=\"32\" r=\"29\" fill=\"#B9C6E8\" stroke=\"#1C2F6B\" stroke-width=\"3\"/><g fill=\"none\" stroke=\"#1C2F6B\" stroke-width=\"3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path fill=\"#FFFFFF\" d=\"M17 50V30q1-17 15-17t15 17v20l-7-5-8 6-8-6z\"/><circle cx=\"26\" cy=\"29\" r=\"2.6\" fill=\"#1C2F6B\" stroke=\"none\"/><circle cx=\"38\" cy=\"29\" r=\"2.6\" fill=\"#1C2F6B\" stroke=\"none\"/><ellipse cx=\"32\" cy=\"38\" rx=\"3\" ry=\"4\"/></g></svg>"},
+  {"name": "Çay", "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" role=\"img\" aria-label=\"Çay\"><circle cx=\"32\" cy=\"32\" r=\"29\" fill=\"#F8CFA0\" stroke=\"#1C2F6B\" stroke-width=\"3\"/><g fill=\"none\" stroke=\"#1C2F6B\" stroke-width=\"3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path fill=\"#C2472F\" d=\"M22 24h20q-8 10 0 22H22q8-12 0-22z\"/><path d=\"M15 50h34M28 18q-4-4 0-8M37 18q-4-4 0-8\"/></g></svg>"},
+  {"name": "Kalem", "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" role=\"img\" aria-label=\"Kalem\"><circle cx=\"32\" cy=\"32\" r=\"29\" fill=\"#F4E27A\" stroke=\"#1C2F6B\" stroke-width=\"3\"/><g fill=\"none\" stroke=\"#1C2F6B\" stroke-width=\"3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path fill=\"#FFFFFF\" d=\"M18 46l3-11 22-22 9 9-22 22z\"/><path d=\"M37 19l9 9M21 35l9 9\"/><circle cx=\"19\" cy=\"45\" r=\"2.6\" fill=\"#1C2F6B\" stroke=\"none\"/></g></svg>"}
 ]
 function goToGame(mode: "create" | "join", name: string, code?: string, avatarIndex = 0, settings?: {duration:string;wheel:string;playerLimit:string;roundLimit:string}) {
   const params = new URLSearchParams({ mode, name: name.trim() || "Oyuncu", avatar: String(avatarIndex) })
@@ -61,6 +61,19 @@ export default function App() {
     goToGame("join", guestName, code, avatar)
   }
 
+  const avatarPicker = () => (
+    <>
+      <div className="paper-row"><span>Avatarını seç</span><span aria-live="polite">{avatars[avatar]?.name}</span></div>
+      <div className="notebook-avatars">
+        {avatars.map((item,i)=>(
+          <button key={i} type="button" aria-label={item.name} aria-pressed={avatar===i} title={item.name}
+            onClick={()=>{setAvatar(i);try{localStorage.setItem("isimSehirAvatar",String(i))}catch{}}}
+            dangerouslySetInnerHTML={{__html:item.svg}}/>
+        ))}
+      </div>
+    </>
+  )
+
   return (
     <main className="notebook-menu">
       <header className="notebook-heading">
@@ -80,18 +93,7 @@ export default function App() {
           </div>
           <label htmlFor="notebook-host">Oyuncu adı</label>
           <input id="notebook-host" value={hostName} onChange={e=>setHostName(e.target.value)} onKeyDown={e=>e.key==="Enter"&&create()} maxLength={18} placeholder="Adını yaz"/>
-          <div className="paper-row"><span>Avatarını seç</span><span>{avatars[avatar]?.name}</span></div>
-          <div className="notebook-avatars">
-            {avatars.map((item,i)=>(
-              <button key={item.name} type="button" aria-label={item.name} aria-pressed={avatar===i} title={item.name}
-                onClick={()=>{setAvatar(i);try{localStorage.setItem("isimSehirAvatar",String(i))}catch{}}}>
-                <svg viewBox="0 0 48 48" aria-hidden="true">
-                  <circle cx="24" cy="24" r="22" fill={item.bg}/>
-                  <path d={item.shape} fill="none" stroke={item.fg} strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"/>
-                </svg>
-              </button>
-            ))}
-          </div>
+          {avatarPicker()}
           <div className="notebook-settings">
             {[
               ["Tur süresi", duration, setDuration, [["30","30 sn"],["60","60 sn"],["90","90 sn"],["120","120 sn"],["180","180 sn"]]],
@@ -118,6 +120,7 @@ export default function App() {
             <label htmlFor="notebook-code">Oda kodu</label>
             <input id="notebook-code" className="code-field" value={joinCode} onChange={e=>setJoinCode(e.target.value.replace(/\D/g,"").slice(0,6))}
               onKeyDown={e=>e.key==="Enter"&&join()} inputMode="numeric" placeholder="6 haneli kod"/>
+            {avatarPicker()}
             {error&&<p role="alert" className="paper-error">{error}</p>}
             <button className="paper-button" onClick={join}>Odaya Katıl <ArrowRight size={19}/></button>
           </div>
