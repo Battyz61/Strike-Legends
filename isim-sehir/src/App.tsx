@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react"
+import { useState } from "react"
 import { ArrowRight, Gamepad2, Users, Copy, Check, X } from "lucide-react"
 
 const avatars = [
@@ -19,8 +19,11 @@ function goToGame(mode: "create" | "join", name: string, code?: string, avatarIn
 }
 
 export default function App() {
-  const [hostName, setHostName] = useState("")
-  const [guestName, setGuestName] = useState("")
+  const [recentName] = useState(() => {
+    try { return (localStorage.getItem("isimSehirName") || "").slice(0, 18) } catch { return "" }
+  })
+  const [hostName, setHostName] = useState(recentName)
+  const [guestName, setGuestName] = useState(recentName)
   const [joinCode, setJoinCode] = useState(() => {
     try {
       const p = new URLSearchParams(window.location.search)
@@ -39,10 +42,6 @@ export default function App() {
   const [wheel, setWheel] = useState("on")
   const [playerLimit, setPlayerLimit] = useState("4")
   const [roundLimit, setRoundLimit] = useState("5")
-
-  const recentName = useMemo(() => {
-    try { return localStorage.getItem("isimSehirName") || "" } catch { return "" }
-  }, [])
 
   const chooseName = (setter: (value: string) => void) => {
     if (recentName) setter(recentName)
