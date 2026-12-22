@@ -1,0 +1,117 @@
+// Defter temalı sesler (Web Audio, dosya gerekmez). Kullanım: SESLER.sayfa()
+window.SESLER = (() => {
+  let ctx, master, unlocked = false, muted = false, lastWheel = -Infinity;
+  const active = new Set();
+  try { muted = localStorage.getItem("isimSehirMuted") === "true"; } catch {}
+  const unlock = () => {
+    if (muted) return;
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      if (!ctx || ctx.state === "closed") {
+        ctx = new AC();
+        master = ctx.createGain();
+        master.gain.value = 0.65;
+        master.connect(ctx.destination);
+      }
+      unlocked = true;
+      if (ctx.state !== "running") Promise.resolve(ctx.resume()).catch(() => {});
+    } catch {}
+  };
+  const ac = () => ctx;
+  const track = (source, ...nodes) => {
+    active.add(source);
+    source.onended = () => {
+      active.delete(source);
+      for (const node of [source, ...nodes]) { try { node.disconnect(); } catch {} }
+    };
+  };
+  const sync = () => {
+    document.querySelectorAll("[data-sound-toggle]").forEach(button => {
+      button.textContent = muted ? "🔇" : "🔊";
+      button.classList.toggle("muted", muted);
+      button.setAttribute("aria-label", muted ? "Sesi Aç" : "Sesi Kapat");
+      button.title = muted ? "Sesi Aç" : "Sesi Kapat";
+      button.setAttribute("aria-pressed", String(muted));
+    });
+  };
+  const setMuted = value => {
+    muted = Boolean(value);
+    if (master) master.gain.setValueAtTime(muted ? 0 : 0.65, ctx.currentTime);
+    if (muted) {
+      for (const source of active) {
+        try { source.stop(); } catch {}
+        try { source.disconnect(); } catch {}
+      }
+      active.clear();
+    }
+    try { localStorage.setItem("isimSehirMuted", String(muted)); } catch {}
+    sync();
+  };
+  const zarf = (c, t, sure, siddet) => {
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(siddet, t + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + sure);
+    g.connect(master);
+    return g;
+  };
+  // Süzülmüş gürültü: kâğıt ve kalem sesleri
+  const hisirti = (gecikme, sure, f1, f2, siddet) => {
+    const c = ac(), t = c.currentTime + gecikme;
+    const b = c.createBuffer(1, Math.ceil(c.sampleRate * sure), c.sampleRate);
+    const d = b.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    const s = c.createBufferSource(), f = c.createBiquadFilter();
+    s.buffer = b; f.type = "bandpass"; f.Q.value = 1.2;
+    f.frequency.setValueAtTime(f1, t);
+    f.frequency.exponentialRampToValueAtTime(f2, t + sure);
+    const g = zarf(c, t, sure, siddet);
+    s.connect(f); f.connect(g); track(s, f, g); s.start(t);
+  };
+  const nota = (gecikme, hz, sure, siddet, tip = "sine") => {
+    const c = ac(), t = c.currentTime + gecikme;
+    const o = c.createOscillator();
+    o.type = tip; o.frequency.value = hz;
+    const g = zarf(c, t, sure, siddet);
+    o.connect(g); track(o, g); o.start(t); o.stop(t + sure);
+  };
+  const zil = (g, hz) => { nota(g, hz, 0.7, 0.25); nota(g, hz * 2.76, 0.35, 0.08); };
+  const effects = {
+    dokun: () => hisirti(0, 0.05, 2500, 1800, 0.5),                    // kalem tıkı
+    cark: () => nota(0, 1400, 0.03, 0.12, "triangle"),                 // çarkın her adımı
+    harf: () => { nota(0, 140, 0.18, 0.6); hisirti(0, 0.08, 900, 400, 0.5); }, // damga
+    gonder: () => hisirti(0, 0.35, 700, 4000, 0.5),                    // sayfa çevirme
+    saat: () => nota(0, 900, 0.05, 0.18, "square"),                    // son saniyeler
+    dur: () => { zil(0, 880); zil(0.18, 880); zil(0.36, 880); },       // okul zili
+    puan: () => { zil(0, 660); zil(0.12, 880); zil(0.24, 1320); },
+    hata: () => { hisirti(0, 0.12, 3000, 1500, 0.6); hisirti(0.13, 0.14, 1500, 3000, 0.6); }, // üstünü karalama
+    katil: () => { nota(0, 520, 0.12, 0.2, "triangle"); nota(0.1, 780, 0.18, 0.2, "triangle"); }
+  };
+  const guarded = Object.fromEntries(Object.entries(effects).map(([name, effect]) => [name, () => {
+    if (muted || !unlocked || !ctx || ctx.state === "closed" || document.visibilityState === "hidden") return;
+    if (name === "cark") {
+      const now = performance.now();
+      if (now - lastWheel < 28) return;
+      lastWheel = now;
+    }
+    try { effect(); } catch {}
+  }]));
+  const api = { ...guarded, unlock, setMuted, sync, isMuted: () => muted };
+  for (const event of ["pointerdown", "pointerup", "touchend", "keydown", "click"]) {
+    document.addEventListener(event, e => { if (e.isTrusted) unlock(); }, true);
+  }
+  document.addEventListener("click", e => {
+    const button = e.target.closest?.("button:not(:disabled)");
+    if (!button) return;
+    if (button.hasAttribute("data-sound-toggle")) {
+      setMuted(!muted);
+      if (!muted && e.isTrusted) unlock();
+    } else guarded.dokun();
+  }, true);
+  document.addEventListener("DOMContentLoaded", sync, { once: true });
+  window.addEventListener("storage", e => {
+    if (e.key === "isimSehirMuted") setMuted(e.newValue === "true");
+  });
+  return api;
+})();
