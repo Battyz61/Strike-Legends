@@ -49,6 +49,21 @@ button,input,select,textarea{font:inherit;color:inherit;min-width:0}button{curso
  #room.is-host .room-start>div{display:none}
  #room.is-host .room-start-btn{max-width:none}
 }
+
+/* Round results: compact blank answers and shared paper action dock */
+#game.results-phase .scorebar,#game.results-phase #status:empty{display:none!important}
+.answer-result-empty{grid-column:1/-1;display:flex;align-items:baseline;gap:6px;min-width:0;padding:5px 0;border-bottom:1px dashed var(--rule);color:var(--muted);font-size:17px}
+.answer-result-empty span{overflow-wrap:anywhere}
+.answer-result-empty b{flex:none;font-weight:400}
+#room.is-host .room-start,#game.results-phase:not(.final-phase) .result-actions{
+ border:0;border-top:1px solid var(--line);border-radius:0;box-shadow:none;background:var(--paper)
+}
+#game.results-phase:not(.final-phase) .result-actions{
+ position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:min(calc(100% - 28px),820px);z-index:30;
+ padding:12px max(16px,env(safe-area-inset-right,0px)) calc(12px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))
+}
+#game.results-phase:not(.final-phase) .result-panel{padding-bottom:calc(var(--result-footer-height,120px) + 16px)}
+@media(max-width:700px){#game.results-phase:not(.final-phase) .result-actions{width:min(100%,528px)}}
 </style>
 </head>
 <body><div class="istanbul-night" aria-hidden="true"></div><main class="wrap">
@@ -2107,14 +2122,16 @@ function showResults(gains,details=[],scoresOverride=null){playUiSound('victory'
    const duplicate=Number(d.duplicateCount||0)>1;
    const splitText=duplicate&&points?' · Puan bölündü':'';
    const blank=!d.answer||d.answer==='Cevap yok';
+   if(blank)return '<div class="answer-result-empty"><span>'+esc(d.cat)+': cevap yok</span><b>· '+formatPoints(points)+'</b></div>';
    const decision=blank?'Cevap verilmedi':points?'Kabul edildi':'Reddedildi';
    const decisionIcon=points?'✓':'✕';
    const voteBalance=blank?'Oylama dışı':yes===no?'Eşit oy':(yes>no?'Çoğunluk doğru':'Çoğunluk yanlış');
    return '<article class="answer-result '+state+' '+(duplicate?'split-answer':'')+'" style="animation-delay:'+Math.min(di*70,350)+'ms"><div class="answer-result-top"><div class="answer-cat">'+esc(d.cat)+'</div><div class="answer-points '+state+'">'+(points?'+'+formatPoints(points):'0')+'</div></div><div class="answer-text">'+esc(d.answer||'Cevap yok')+'</div><div class="answer-meta"><span class="vote-stat yes-stat">'+yes+' doğru</span><span class="vote-stat no-stat">'+no+' yanlış</span><span class="vote-rule">'+pointsRuleText(d)+splitText+'</span></div><div class="answer-decision '+state+'"><b>'+decisionIcon+' '+decision+'</b><span>'+voteBalance+(duplicate?' · '+d.duplicateCount+' oyuncu aynı cevabı verdi':'')+'</span></div></article>';
  }).join('');
- let html='<div class="result-panel"><div class="result-hero"><div class="result-kicker">TUR '+round+' TAMAMLANDI</div><div class="result-score-row"><div class="big-score">+'+formatPoints(gains[me]||0)+'</div><span class="score-pill">TUR PUANI</span></div><div class="result-sub">Toplam puanın <b>'+formatPoints(scores[me]??myScore??0)+'</b></div><div class="score-rules"><span>✨ Benzersiz doğru: <b>10</b></span><span>👥 Aynı cevap: <b>puan bölünür</b></span></div></div><div class="round-details"><div class="detail-head"><div><div class="detail-kicker">TUR DETAYLARI</div><div class="detail-title">Cevapların</div></div><span class="detail-total">'+myDetails.length+' kategori</span></div><div class="answer-results-grid">'+detailHtml+'</div></div><div class="leaderboard">'+list.map((x,i)=>'<div class="leader-row"><div class="rank">'+(list.findIndex(entry=>entry[1]===x[1])+1)+'</div><div class="leader-avatar">'+avatarSvg(leaderboardAvatarId(x[0]))+'</div><div class="leader-name">'+esc(x[0])+'</div><div class="leader-gain">+'+x[1]+'</div></div>').join('')+'</div>'+(isHost?(round>=totalRounds?'<button class="btn result-next" onclick="nextRound(event)">Finali Gör <span class="button-arrow">→</span></button>':'<button class="btn result-next" onclick="nextRound(event)">Sonraki Tur ('+(round+1)+'/'+totalRounds+') <span class="button-arrow">→</span></button>'):(round>=totalRounds?'<button class="btn result-next guest-nudge" onclick="nextRound(event)">🏆 Final Sonuçları Bekleniyor · Dürt 👉</button>':'<button class="btn result-next guest-nudge" onclick="nextRound(event)">⏳ Host Başlatıyor · Dürt 👉</button>'))+'</div>';
+ let html='<div class="result-panel"><div class="result-hero"><div class="result-kicker">TUR '+round+' TAMAMLANDI</div><div class="result-score-row"><div class="big-score">+'+formatPoints(gains[me]||0)+'</div><span class="score-pill">TUR PUANI</span></div><div class="result-sub">Toplam puanın <b>'+formatPoints(scores[me]??myScore??0)+'</b></div><div class="score-rules"><span>✨ Benzersiz doğru: <b>10</b></span><span>👥 Aynı cevap: <b>puan bölünür</b></span></div></div><div class="round-details"><div class="detail-head"><div><div class="detail-kicker">TUR DETAYLARI</div><div class="detail-title">Cevapların</div></div><span class="detail-total">'+myDetails.length+' kategori</span></div><div class="answer-results-grid">'+detailHtml+'</div></div><div class="leaderboard">'+list.map((x,i)=>'<div class="leader-row"><div class="rank">'+(list.findIndex(entry=>entry[1]===x[1])+1)+'</div><div class="leader-avatar">'+avatarSvg(leaderboardAvatarId(x[0]))+'</div><div class="leader-name">'+esc(x[0])+'</div><div class="leader-gain">+'+x[1]+'</div></div>').join('')+'</div><footer class="result-actions">'+(isHost?(round>=totalRounds?'<button class="btn result-next" onclick="nextRound(event)">Finali Gör <span class="button-arrow">→</span></button>':'<button class="btn result-next" onclick="nextRound(event)">Sonraki Tur ('+(round+1)+'/'+totalRounds+') <span class="button-arrow">→</span></button>'):(round>=totalRounds?'<button class="btn result-next guest-nudge" onclick="nextRound(event)">🏆 Final Sonuçları Bekleniyor · Dürt 👉</button>':'<button class="btn result-next guest-nudge" onclick="nextRound(event)">⏳ Host Başlatıyor · Dürt 👉</button>'))+'</footer></div>';
  $('answers').innerHTML=html;
- $('status').textContent=iAmLeader?'🔥 Lider sensin · 2. oyuncuyla fark: '+gap+' puan':'📊 Lider: '+esc(leader.name)+' · Liderle fark: '+Math.abs(Number(leader.score||0)-Number(myScore))+' puan';
+ const roomParticipants=new Set([...Object.keys(onlinePlayers),...bots.map(b=>b.name),me].filter(Boolean));
+ $('status').textContent=roomParticipants.size<=1?'':iAmLeader?'🔥 Lider sensin · 2. oyuncuyla fark: '+gap+' puan':'📊 Lider: '+esc(leader.name)+' · Liderle fark: '+Math.abs(Number(leader.score||0)-Number(myScore))+' puan';
  const myRoundGain=Number(gains[me]||0);
  renderLeaderScore(scores);
  $('roundScore').textContent=myRoundGain?('+'+formatPoints(myRoundGain)):'0';
@@ -2558,11 +2575,31 @@ function showRoundTransition(done){
  function measureFooter(){if(room.classList.contains('is-host')&&!room.classList.contains('hidden'))room.style.setProperty('--room-footer-height',Math.ceil(footer.getBoundingClientRect().height)+'px');}
  if(window.ResizeObserver)new ResizeObserver(measureFooter).observe(footer);
  new MutationObserver(measureFooter).observe(room,{attributes:true,attributeFilter:['class']});
+ let resultFooter=null;
+ function measureResultFooter(){
+   if(resultFooter&&resultFooter.getClientRects().length)game.style.setProperty('--result-footer-height',Math.ceil(resultFooter.getBoundingClientRect().height)+'px');
+ }
+ const resultResize=window.ResizeObserver?new ResizeObserver(measureResultFooter):null;
+ function syncResultFooter(){
+   const next=answers.querySelector('.result-actions');
+   if(next!==resultFooter){
+     if(resultFooter)resultResize?.unobserve(resultFooter);
+     resultFooter=next;
+     if(resultFooter)resultResize?.observe(resultFooter);
+   }
+   measureResultFooter();
+ }
+ new MutationObserver(syncResultFooter).observe(answers,{childList:true});
+ new MutationObserver(measureResultFooter).observe(game,{attributes:true,attributeFilter:['class']});
  answers.addEventListener('focusin',()=>{updateViewport();scheduleFocus();});
  viewport?.addEventListener('resize',()=>{updateViewport();scheduleFocus();});
- viewport?.addEventListener('scroll',updateViewport);
- window.addEventListener('resize',()=>{updateViewport();measureFooter();scheduleFocus();});
- syncTurn();measureFooter();
+ viewport?.addEventListener('scroll',()=>{
+   const previous=game.style.getPropertyValue('--visual-top');
+   updateViewport();
+   if(previous!==game.style.getPropertyValue('--visual-top'))scheduleFocus();
+ });
+ window.addEventListener('resize',()=>{updateViewport();measureFooter();measureResultFooter();scheduleFocus();});
+ syncTurn();measureFooter();syncResultFooter();
 })();
 </script>
 </body></html>
