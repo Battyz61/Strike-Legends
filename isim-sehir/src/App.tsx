@@ -1,6 +1,5 @@
 import { useMemo, useState } from "react"
 import { ArrowRight, Gamepad2, Users, MoonStar, Copy, Check, X } from "lucide-react"
-import { Vortex } from "@/components/ui/vortex"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 
@@ -66,19 +65,40 @@ export default function App() {
   }
 
   return (
-    <main className="relative min-h-screen overflow-hidden bg-[#03040b] text-white selection:bg-violet-500/30">
-      <div className="pointer-events-none fixed inset-0 bg-[radial-gradient(circle_at_50%_-10%,rgba(139,92,246,.20),transparent_36%),radial-gradient(circle_at_100%_60%,rgba(34,211,238,.08),transparent_32%)]" />
-      <div className="pointer-events-none fixed inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-violet-400/60 to-transparent" />
-      <Vortex
-        particleCount={80}
-        rangeY={520}
-        baseHue={245}
-        rangeSpeed={1.1}
-        backgroundColor="#03040b"
-        containerClassName="fixed inset-0 opacity-25"
-      />
-      <div className="pointer-events-none fixed inset-0 bg-[radial-gradient(circle_at_50%_0%,rgba(124,92,255,.16),transparent_42%)]" />
-
+    <main className="istanbul-night relative min-h-screen overflow-hidden text-white selection:bg-violet-500/30">
+      <style>{`.istanbul-night {
+  isolation:isolate;
+  display:grid;
+  align-items:center;
+  min-height:100svh;
+  background:radial-gradient(ellipse at 74% 12%,#35306488,transparent 47%),linear-gradient(#080d22,#191b42 55%,#4b3c72 83%,#0a1025);
+}
+.istanbul-night > .z-10 {width:100%}
+.istanbul-night::before,.istanbul-night::after{
+  content:"";position:fixed;inset:0;pointer-events:none;
+}
+.istanbul-night::before{
+  background:
+    radial-gradient(circle at 14% 35%,#faf2cf 1px,transparent 1.7px) 0 0/257px 229px,
+    radial-gradient(circle at 74% 12%,#d1d7ffae .8px,transparent 1.3px) 0 0/119px 137px,
+    radial-gradient(circle at 22% 85%,#dec2ff80 .7px,transparent 1.4px) 0 0/181px 93px,
+    radial-gradient(circle at 66% 41%,#c5ceff85 .7px,transparent 1.2px) 0 0/87px 167px;
+}
+.istanbul-night::after{
+  top:auto;height:max(350px,27.7778vw);transform:scaleX(-1);
+  background:radial-gradient(ellipse 14% 46% at 63.1% 38.8%,#29234c 44%,transparent 100%),linear-gradient(180deg,#101638 0%,#171938b8 30%,#14173566 65%,#04092388),url('/bogaz.svg') center bottom/cover no-repeat;
+  mask-image:linear-gradient(transparent,rgba(0,0,0,.28) 51%,#000 69%);
+}
+@media(max-width:1024px){
+  .istanbul-night::after{background-size:cover;background-position:80% bottom}
+}
+@media(min-width:1100px) and (min-height:960px){
+  .istanbul-night{padding-bottom:4vh}
+}
+@media(min-width:768px) and (max-height:810px){
+  .istanbul-night > .z-10 {padding-block:12px}
+  .istanbul-night > .z-10 > header{min-height:210px}
+}`}</style>
       <div className="relative z-10 mx-auto max-w-[1080px] px-3 py-3 sm:px-6 sm:py-7">
         <header className="relative isolate flex min-h-[172px] flex-col justify-center overflow-hidden rounded-[24px] border border-[#494275] bg-[#151738] px-5 sm:min-h-[246px] sm:px-10">
           <div aria-hidden="true" className="absolute inset-0 -z-10 bg-[url('/bogaz.svg')] bg-[length:auto_100%] bg-[position:67%_center] bg-no-repeat sm:bg-right" />
