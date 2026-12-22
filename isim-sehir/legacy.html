@@ -2423,19 +2423,10 @@ function allHumanVotesPresent(){
  return true;
 }
 function scoringAnswerKey(value){
- return String(value||'').toLocaleLowerCase('tr-TR')
-   .replace(/[ıİ]/g,'i')
-   .replace(/[şŞ]/g,'s')
-   .replace(/[ğĞ]/g,'g')
-   .replace(/[çÇ]/g,'c')
-   .replace(/[öÖ]/g,'o')
-   .replace(/[üÜ]/g,'u')
-   .normalize('NFD')
-   .replace(/[\u0300-\u036f]/g,'')
-   .replace(/[’'`´]/g,'')
-   .replace(/[^a-z0-9\s]/g,' ')
-   .replace(/\s+/g,' ')
-   .trim();
+ return String(value||'').normalize('NFC').toLocaleLowerCase('tr-TR')
+   .replace(/[’'\x60´]/g,'')
+   .replace(/[^\p{L}\p{M}0-9\s]/gu,' ')
+   .replace(/\s+/g,' ').trim();
 }
 function calculateVotingResult(){
  const rows=[...$('answers').querySelectorAll('.vote-player')];
