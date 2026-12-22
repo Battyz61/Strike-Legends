@@ -918,7 +918,7 @@ function persistGuestSession(){
  if(isHost||!roomId||!me)return;
  try{
   sessionStorage.setItem(GUEST_SESSION_KEY,JSON.stringify({
-   savedAt:Date.now(),roomId,me,myAvatar,letterNow,cats:[...cats],round,totalRounds,
+   savedAt:Date.now(),roomId,me,myAvatar,letterNow,cats:[...cats],round,totalRounds,gameFinished:!!gameFinished,
    netAnswers,netVotes,submittedPlayers,votingDone,netScores,myScore,lastVotingResult,seconds,roundState:roundState?{phase:roundState.phase}:null,
    settings:currentGameSettings()
   }));
@@ -930,31 +930,41 @@ function restoreGuestSession(){
  if(!data||!data.roomId||!data.me)return false;
  if(Date.now()-Number(data.savedAt||0)>30*60*1000){clearGuestSession();return false}
  isHost=false;roomId=String(data.roomId);me=String(data.me);myAvatar=Number(data.myAvatar)||0;
- letterNow=data.letterNow||'';round=Number(data.round)||1;totalRounds=Number(data.totalRounds)||5;
+ letterNow=data.letterNow||'';round=Number(data.round)||1;totalRounds=Number(data.totalRounds)||5;gameFinished=!!data.gameFinished;
  cats=Array.isArray(data.cats)&&data.cats.length?[...data.cats]:cats;
  netAnswers=data.netAnswers||{};netVotes=data.netVotes||{};submittedPlayers=data.submittedPlayers||{};votingDone=data.votingDone||{};netScores=data.netScores||{};lastVotingResult=data.lastVotingResult||null;
- myScore=Number(data.myScore)||0;roundState=data.roundState?{token:++roundToken,phase:data.roundState.phase}:null;
+ myScore=Number(data.myScore)||0;roundState=data.roundState?{token:++roundToken,phase:data.roundState.phase}:(gameFinished?{token:++roundToken,phase:'results'}:null);
  applyGameSettings(data.settings||{});
  setActiveScreen('room');
  $('roomCode').textContent=roomId;renderPlayers();renderRoomSettingsSummary();
+ const phase=roundState?.phase||'lobby';
+ if(gameFinished){
+  showFinalResults(false);
+ }else if(phase==='round'){
+  const dur=Number(data.settings?.duration)||selectedDuration();
+  const elapsed=Math.max(0,Math.floor((Date.now()-Number(data.savedAt||Date.now()))/1000));
+  const baseSec=Number.isFinite(Number(data.seconds))&&Number(data.seconds)>0?Number(data.seconds):dur;
+  resumeActiveRound({duration:dur,seconds:Math.max(1,baseSec-elapsed)});
+ }else if(phase==='waiting-players'){
+  clearInterval(timerId);
+  setActiveScreen('game');
+  $('game').classList.add('round-phase');
+  $('game').classList.remove('voting-phase','results-phase','final-phase');
+  $('answers').classList.add('round-mode');
+  $('answers').classList.remove('voting-mode','results-mode');
+  $('timer').textContent=Math.max(0,Number(data.seconds)||0)+' sn';
+  const mine=netAnswers[me]||[];
+  $('roundNo').textContent=round+'. Tur';$('letter').textContent=letterNow;$('wheelLabel').textContent='Seçilen harf';
+  $('answers').innerHTML=cats.map(c=>{const x=answerForCategory(mine,c)||{val:''};return '<div class="answer answer-filled"><label>'+esc(c)+'</label><input maxlength="30" data-cat="'+esc(c)+'" value="'+esc(x.val||'')+'" disabled></div>'}).join('');
+  $('answers').classList.remove('hidden-answers');$('status').textContent='📨 Cevapların korunuyor — host bağlantısı bekleniyor...';
+  $('finishBtn').style.display='';$('finishBtn').classList.remove('hidden');$('finishBtn').disabled=true;$('finishBtn').textContent='✓ Cevapların kaydedildi';$('finishBtn').classList.add('waiting');
+  renderLiveProgress();
+ }else if(phase==='voting'){
+  showVoting({votes:netVotes||{},votingDone:votingDone||{}});
+ }else if(phase==='results'&&lastVotingResult){
+  showResults(lastVotingResult.gains||{},lastVotingResult.details||[],lastVotingResult.scores||netScores);
+ }
  setupMultiplayer(true);
- setTimeout(()=>{
-  if(isHost)return;
-  const phase=roundState?.phase||'lobby';
-  if(phase==='round'){
-   resumeActiveRound({duration:Number(data.settings?.duration)||selectedDuration(),seconds:Math.max(1,Number(data.seconds||selectedDuration()))});
-  }else if(phase==='waiting-players'){
-   const mine=netAnswers[me]||[];
-   $('roundNo').textContent=round+'. Tur';$('letter').textContent=letterNow;$('wheelLabel').textContent='Seçilen harf';
-   $('answers').innerHTML=cats.map(c=>{const x=answerForCategory(mine,c)||{val:''};return '<div class="answer answer-filled"><label>'+esc(c)+'</label><input maxlength="30" data-cat="'+esc(c)+'" value="'+esc(x.val||'')+'" disabled></div>'}).join('');
-   $('answers').classList.remove('hidden-answers');$('status').textContent='📨 Cevapların korunuyor — host bağlantısı bekleniyor...';
-   $('finishBtn').style.display='';$('finishBtn').classList.remove('hidden');$('finishBtn').disabled=true;$('finishBtn').textContent='✓ Cevapların kaydedildi';$('finishBtn').classList.add('waiting');
-  }else if(phase==='voting'){
-   showVoting({votes:netVotes||{},votingDone:votingDone||{}});
-  }else if(phase==='results'&&lastVotingResult){
-   showResults(lastVotingResult.gains||{},lastVotingResult.details||[],lastVotingResult.scores||netScores);
-  }
- },180);
  return true;
 }
 function restoreHostSession(){
@@ -1391,6 +1401,8 @@ function bindConnection(conn){
            seconds:Math.max(0,Number(seconds)||0),
            duration:selectedDuration()
          });
+       }else if(gameFinished){
+         conn.send({type:'gameFinished',round,scores:netScores});
        }else if(roundState?.phase==='results'&&lastVotingResult){
          conn.send({type:'votingResult',round,gains:lastVotingResult.gains||{},details:lastVotingResult.details||[],scores:lastVotingResult.scores||netScores});
        }else if(roundState?.phase==='preparing'){
@@ -1539,35 +1551,40 @@ function bindConnection(conn){
      persistGuestSession();
    }else if(data.type==='roundPreparing'&&!isHost){
      const targetRound=Number(data.round)||1;
-     if(targetRound<=round)return;
+     const curPhase=roundState&&roundState.phase;
+     if(targetRound<round)return;
+     if(targetRound===round&&(curPhase==='preparing'||curPhase==='round'||curPhase==='waiting-players'||curPhase==='voting'||curPhase==='results'))return;
      round=targetRound;
      letterNow=data.letter||letterNow;
      roundTransitionTarget=targetRound;
      roundTransitionLetter=letterNow;
      if(Array.isArray(data.cats)&&data.cats.length)cats=[...data.cats];
      applyGameSettings(data);
+     setActiveScreen('game');
+     resetRoundVisuals();
      roundState={token:++roundToken,phase:'preparing'};
+     netAnswers={};netVotes={};submittedPlayers={};votingOpenedRound=0;votingFinalizedRound=0;votingDone={};localVotes={};remoteVotes={};
+     const gameEl=$("game");
+     if(gameEl){gameEl.classList.remove('round-phase','voting-phase','results-phase','final-phase');}
+     const answersEl=$("answers");
+     if(answersEl){answersEl.classList.remove('round-mode','voting-mode','results-mode');answersEl.innerHTML='';}
      persistGuestSession();
-     netAnswers={};submittedPlayers={};votingOpenedRound=0;votingDone={};localVotes={};remoteVotes={};
-     showRoundTransition(()=>{
-       if(roundTransitionTarget!==targetRound)return;
-       roundTransitionTarget=0;
-       newRound(roundTransitionLetter,false);
-     });
+     showRoundTransition(()=>{});
    }else if(data.type==='roundStart'&&!isHost){
      const targetRound=Number(data.round)||1;
+     const curPhase=roundState&&roundState.phase;
+     if(targetRound<round)return;
+     if(targetRound===round&&curPhase&&curPhase!=='lobby'&&curPhase!=='preparing')return;
      round=targetRound;
      letterNow=data.letter||letterNow;
      if(Array.isArray(data.cats)&&data.cats.length)cats=[...data.cats];
      applyGameSettings(data);
-     // roundPreparing already started the transition; avoid showing it twice.
-     if(roundTransitionTarget===targetRound){
-       roundTransitionLetter=letterNow;
-       persistGuestSession();
-     }else{
-       netAnswers={};submittedPlayers={};votingOpenedRound=0;
-       showRoundTransition(()=>newRound(letterNow,false));
-     }
+     roundTransitionTarget=0;
+     roundTransitionLetter='';
+     setActiveScreen('game');
+     const overlay=$('roundTransition');
+     if(overlay){overlay.classList.remove('show','ready');overlay.setAttribute('aria-hidden','true');}
+     newRound(letterNow,false);
      persistGuestSession();
    }else if(data.type==='gameFinished'&&!isHost){
 
@@ -1885,7 +1902,7 @@ function resumeActiveRound(data){
 function newRound(forcedLetter=null,announce=true){
  if(!cats.length){toast('Kategori seçilmedi.');return}
  clearAnswerDraft();
- clearInterval(timerId);roundToken++;const token=roundToken;roundState={token,phase:'round'};votingOpenedRound=0;votingFinalizedRound=0;submittedPlayers={};playUiSound('start');votingDone={};localVotes={};remoteVotes={};const gameEl=$("game");if(gameEl){gameEl.classList.add('round-phase');gameEl.classList.remove('voting-phase','results-phase');}const answersEl=$("answers");if(answersEl){answersEl.classList.add('round-mode');answersEl.classList.remove('voting-mode','results-mode');}
+ clearInterval(timerId);roundToken++;const token=roundToken;roundState={token,phase:'round'};netAnswers={};netVotes={};votingOpenedRound=0;votingFinalizedRound=0;submittedPlayers={};playUiSound('start');votingDone={};localVotes={};remoteVotes={};const gameEl=$("game");if(gameEl){gameEl.classList.add('round-phase');gameEl.classList.remove('voting-phase','results-phase','final-phase');}const answersEl=$("answers");if(answersEl){answersEl.classList.add('round-mode');answersEl.classList.remove('voting-mode','results-mode');}
  const pool=selectedLetters.length?selectedLetters:letters;
  let availableLetters=pool.filter(x=>!usedLetters.includes(x));
  if(!availableLetters.length){usedLetters=[];availableLetters=[...pool];}
@@ -2339,6 +2356,8 @@ function voteRow(owner,x,empty=false){
 }
 function showVoting(sync=null){
  clearInterval(timerId);
+ setActiveScreen('game');
+ if(!roundState)roundState={token:++roundToken,phase:'voting'};
  roundState={...(roundState||{token:++roundToken}),phase:'voting'};
  const rush=$('rushBanner');if(rush){rush.classList.add('hidden');rush.classList.remove('show');}
  const syncedVotes=sync?.votes||{};
@@ -2590,10 +2609,16 @@ function finalizeVoting(){
 function completeVoting(){
  const rows=[...$('answers').querySelectorAll('.vote-player')];
  const myRows=rows.filter(r=>r.querySelector('[data-vote-action]'));
- if(myRows.some(r=>!r.dataset.vote)){
+ const unvoted=myRows.filter(r=>!r.dataset.vote);
+ if(unvoted.length){
    toast('Tüm cevaplara oy vermelisin.');
-   $('status').textContent='⚠️ Eksik oy var — tüm cevapları değerlendir.';
+   $('status').textContent=`⚠️ ${unvoted.length} eksik oy kaldı — tüm cevapları değerlendir.`;
    $('finishBtn').classList.remove('votes-complete','votes-waiting');
+   const first=unvoted[0];
+   const reduceMotion=window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+   first.scrollIntoView({block:'center',behavior:reduceMotion?'auto':'smooth'});
+   const btn=first.querySelector('[data-vote-action]');
+   btn?.focus({preventScroll:true,focusVisible:true});
    return;
  }
  votingDone[me]=true;
@@ -2641,6 +2666,9 @@ function pointsRuleText(d){
  return 'Benzersiz cevap';
 }
 function showResults(gains,details=[],scoresOverride=null){playUiSound('victory');
+ clearInterval(timerId);
+ setActiveScreen('game');
+ roundState=roundState||{token:++roundToken,phase:'results'};
  roundState.phase='results';renderLiveProgress();const gameEl=$("game");if(gameEl){gameEl.classList.add('results-phase');gameEl.classList.remove('round-phase','voting-phase');}const answersEl=$("answers");if(answersEl){answersEl.classList.add('results-mode');answersEl.classList.remove('round-mode','voting-mode');}
  if(isHost)persistHostSession();else persistGuestSession();
  const list=Object.entries(gains).sort((a,b)=>b[1]-a[1]);
@@ -2718,7 +2746,10 @@ function nextRound(ev){
  });
 }
 function showFinalResults(announce=true){
- gameFinished=true;roundState=roundState||{};roundState.phase='results';renderLiveProgress();
+ clearInterval(timerId);
+ setActiveScreen('game');
+ gameFinished=true;roundState=roundState||{token:++roundToken,phase:'results'};roundState.phase='results';renderLiveProgress();
+ if(isHost){if(typeof persistHostSession==='function')persistHostSession();}else{persistGuestSession();}
  const gameEl=$('game');if(gameEl){gameEl.classList.add('results-phase','final-phase');gameEl.classList.remove('round-phase','voting-phase');}
  const answersEl=$('answers');if(answersEl){answersEl.classList.add('results-mode');answersEl.classList.remove('round-mode','voting-mode');}
  if(isHost&&announce)broadcast({type:'gameFinished',round,scores:netScores});
