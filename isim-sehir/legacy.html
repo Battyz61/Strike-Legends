@@ -2260,7 +2260,7 @@ function voteRow(owner,x,empty=false){
  bots.forEach((b,bi)=>{if(owner==='bot'+bi)return;const val=remoteVotes['Bot '+(bi+1)+'|'+answerOwner+'|'+x.cat];botVotes+='<span class="player-vote bot-vote '+(val?'':'pending')+'" data-voter="Bot '+(bi+1)+'" style="'+(val?'display:inline-flex':'')+'"></span>'});
  let humanVotes='';
  Object.keys(onlinePlayers).filter(n=>n!==me).forEach(n=>{const val=remoteVotes[n+'|'+owner+'|'+x.cat]||remoteVotes[n+'|'+answerOwner+'|'+x.cat];humanVotes+='<span class="player-vote remote-vote '+(val?'':'pending')+'" data-voter="'+esc(n)+'" style="'+(val?'display:inline-flex':'')+'"></span>'});
- const ownBadge=isMine?'<span class="own-answer-label">👑 Kendi cevabın</span>':'';
+ const ownBadge=isMine?'<span class="own-answer-label">Sen</span>':'';
  const aiText=aiLocalInfo(x.cat,cleanVal);
  const aiBlock='<div class="ai-info"><button type="button" class="ai-info-btn" data-ai-category="'+encodeURIComponent(x.cat)+'" data-ai-answer="'+encodeURIComponent(cleanVal)+'" onclick="toggleAiInfo(this)">✦ AI Bilgisi</button><div class="ai-info-panel"><div class="ai-info-head"><span>✨ Cevap hakkında</span><span class="ai-info-tag">AI DESTEKLİ</span></div><div>'+esc(aiText)+'</div></div></div>';
  return '<div class="vote-player" data-owner="'+esc(owner)+'" data-answer="'+esc(answerOwner)+'"><div class="avatar '+(owner.startsWith('bot')?'bot':'')+'">'+avatarSvg(ownerAvatar,true)+'</div><div class="vote-info"><div class="vote-name-row"><div class="vote-name">'+esc(answerOwner)+'</div>'+ownBadge+'</div><div class="vote-value">'+esc(displayVal)+'</div><div class="vote-note">Oylar</div><div class="vote-voters">'+botVotes+humanVotes+'<span class="player-vote my-vote pending"></span></div></div>'+aiBlock+'<div class="vote-actions">'+voterButtons+'</div></div>';
@@ -2281,9 +2281,9 @@ function showVoting(sync=null){
  const answersEl=$('answers');if(answersEl){answersEl.classList.add('voting-mode');answersEl.classList.remove('round-mode','results-mode');}
  let html='<div class="vote-shell">' +
   '<header class="vote-header">' +
-    '<div class="vote-letter-badge">SEÇİLEN HARF: <span>'+esc(letterNow)+'</span></div>' +
-    '<h2 class="vote-title">Cevapları Değerlendir</h2>' +
-    '<p class="vote-help">Süre sınırı yok — cevapları arkadaşlarınla tartış, sonra doğru veya yanlış olarak işaretle.</p>' +
+    '<div class="vote-letter-badge">HARF <span>'+esc(letterNow)+'</span></div>' +
+    '<h2 class="vote-title">Cevapları değerlendir</h2>' +
+    '<p class="vote-help">Her cevap için doğru veya yanlış seç. Süre sınırı yok.</p>' +
     '<div class="vote-discussion-note">💬 Tartışma modu · Acele etmeden karar ver</div>' +
   '</header>' +
   '<div class="vote-grid">';
@@ -2564,9 +2564,9 @@ function pointsRuleText(d){
  if(!d.answer||d.answer==='Cevap yok')return 'Boş cevap · 0 puan';
  if(!d.points)return 'Puan verilmedi';
  if(Number(d.duplicateCount||0)>1){
-   return '👥 '+d.duplicateCount+' aynı cevap · 10 ÷ '+d.duplicateCount;
+   return ''+d.duplicateCount+' aynı cevap · 10 ÷ '+d.duplicateCount;
  }
- return '✨ Benzersiz cevap · 10 puan';
+ return 'Benzersiz cevap';
 }
 function showResults(gains,details=[],scoresOverride=null){playUiSound('victory');
  roundState.phase='results';renderLiveProgress();const gameEl=$("game");if(gameEl){gameEl.classList.add('results-phase');gameEl.classList.remove('round-phase','voting-phase');}const answersEl=$("answers");if(answersEl){answersEl.classList.add('results-mode');answersEl.classList.remove('round-mode','voting-mode');}
@@ -2592,7 +2592,7 @@ function showResults(gains,details=[],scoresOverride=null){playUiSound('victory'
    const voteBalance=blank?'Oylama dışı':yes===no?'Eşit oy':(yes>no?'Çoğunluk doğru':'Çoğunluk yanlış');
    return '<article class="answer-result '+state+' '+(duplicate?'split-answer':'')+'" style="animation-delay:'+Math.min(di*70,350)+'ms"><div class="answer-result-top"><div class="answer-cat">'+esc(d.cat)+'</div><div class="answer-points '+state+'">'+(points?'+'+formatPoints(points):'0')+'</div></div><div class="answer-text">'+esc(d.answer||'Cevap yok')+'</div><div class="answer-meta"><span class="vote-stat yes-stat">'+yes+' doğru</span><span class="vote-stat no-stat">'+no+' yanlış</span><span class="vote-rule">'+pointsRuleText(d)+splitText+'</span></div><div class="answer-decision '+state+'"><b>'+decisionIcon+' '+decision+'</b><span>'+voteBalance+(duplicate?' · '+d.duplicateCount+' oyuncu aynı cevabı verdi':'')+'</span></div></article>';
  }).join('');
- let html='<div class="result-panel"><div class="result-hero"><div class="result-kicker">TUR '+round+' TAMAMLANDI</div><div class="result-score-row"><div class="big-score">+'+formatPoints(gains[me]||0)+'</div><span class="score-pill">TUR PUANI</span></div><div class="result-sub">Bu tur kazandığın puan · Toplam <b>'+formatPoints(myScore||0)+'</b></div><div class="score-rules"><span>✨ Benzersiz doğru: <b>10</b></span><span>👥 Aynı cevap: <b>puan bölünür</b></span></div></div><div class="round-details"><div class="detail-head"><div><div class="detail-kicker">TUR DETAYLARI</div><div class="detail-title">Cevapların</div></div><span class="detail-total">'+myDetails.length+' kategori</span></div><div class="answer-results-grid">'+detailHtml+'</div></div><div class="leaderboard">'+list.map((x,i)=>'<div class="leader-row"><div class="rank">'+(i===0?'1':i===1?'2':i===2?'3':'#'+(i+1))+'</div><div class="leader-avatar">'+avatarSvg(leaderboardAvatarId(x[0]))+'</div><div class="leader-name">'+esc(x[0])+'</div><div class="leader-gain">+'+x[1]+'</div></div>').join('')+'</div>'+(isHost?(round>=totalRounds?'<button class="btn result-next" onclick="nextRound(event)">Final Sonuçları Gör 🏆 <span class="button-arrow">→</span></button>':'<button class="btn result-next" onclick="nextRound(event)">Sonraki Tur ('+(round+1)+'/'+totalRounds+') <span class="button-arrow">→</span></button>'):(round>=totalRounds?'<button class="btn result-next guest-nudge" onclick="nextRound(event)">🏆 Final Sonuçları Bekleniyor · Dürt 👉</button>':'<button class="btn result-next guest-nudge" onclick="nextRound(event)">⏳ Host Başlatıyor · Dürt 👉</button>'))+'</div>';
+ let html='<div class="result-panel"><div class="result-hero"><div class="result-kicker">TUR '+round+' TAMAMLANDI</div><div class="result-score-row"><div class="big-score">+'+formatPoints(gains[me]||0)+'</div><span class="score-pill">TUR PUANI</span></div><div class="result-sub">Toplam puanın <b>'+formatPoints(scores[me]??myScore??0)+'</b></div><div class="score-rules"><span>✨ Benzersiz doğru: <b>10</b></span><span>👥 Aynı cevap: <b>puan bölünür</b></span></div></div><div class="round-details"><div class="detail-head"><div><div class="detail-kicker">TUR DETAYLARI</div><div class="detail-title">Cevapların</div></div><span class="detail-total">'+myDetails.length+' kategori</span></div><div class="answer-results-grid">'+detailHtml+'</div></div><div class="leaderboard">'+list.map((x,i)=>'<div class="leader-row"><div class="rank">'+(list.findIndex(entry=>entry[1]===x[1])+1)+'</div><div class="leader-avatar">'+avatarSvg(leaderboardAvatarId(x[0]))+'</div><div class="leader-name">'+esc(x[0])+'</div><div class="leader-gain">+'+x[1]+'</div></div>').join('')+'</div>'+(isHost?(round>=totalRounds?'<button class="btn result-next" onclick="nextRound(event)">Finali Gör <span class="button-arrow">→</span></button>':'<button class="btn result-next" onclick="nextRound(event)">Sonraki Tur ('+(round+1)+'/'+totalRounds+') <span class="button-arrow">→</span></button>'):(round>=totalRounds?'<button class="btn result-next guest-nudge" onclick="nextRound(event)">🏆 Final Sonuçları Bekleniyor · Dürt 👉</button>':'<button class="btn result-next guest-nudge" onclick="nextRound(event)">⏳ Host Başlatıyor · Dürt 👉</button>'))+'</div>';
  $('answers').innerHTML=html;
  $('status').textContent=iAmLeader?'🔥 Lider sensin · 2. oyuncuyla fark: '+gap+' puan':'📊 Lider: '+esc(leader.name)+' · Liderle fark: '+Math.abs(Number(leader.score||0)-Number(myScore))+' puan';
  const myRoundGain=Number(gains[me]||0);
@@ -2654,18 +2654,18 @@ function showFinalResults(announce=true){
  const topScore=all.length?all[0].score:0;
  const topWinners=all.filter(x=>x.score===topScore);
  const isTie=topWinners.length>1;
- const finalHeadline=isTie?'🤝 Berabere! · Tüm oyuncular eşit puanda':(topWinners[0]?.name===me?'👑 Şampiyon Sensin!':'🏆 Kazanan: '+esc(topWinners[0]?.name||''));
+ const finalHeadline=isTie?(topWinners.length===all.length?'Tüm oyuncular eşit puanda':topWinners.map(x=>esc(x.name)).join(', ')+' birinciliği paylaştı'):(topWinners[0]?.name===me?'Şampiyon sensin!':'Kazanan '+esc(topWinners[0]?.name||''));
  let currentRank=1;
  const rankedRows=all.map((x,i)=>{
   if(i>0&&x.score<all[i-1].score)currentRank=i+1;
-  const medal=currentRank===1?'🥇':currentRank===2?'🥈':currentRank===3?'🥉':'#'+currentRank;
+  const medal=currentRank;
   const winCls=currentRank===1?' is-winner':'';
   return '<div class="leader-row'+winCls+'"><div class="rank">'+medal+'</div><div class="leader-avatar">'+avatarSvg(leaderboardAvatarId(x.name))+'</div><div class="leader-name">'+esc(x.name)+'</div><div class="leader-gain">'+formatPoints(x.score)+'</div></div>';
  }).join('');
  const rematchBtnHtml=isHost
-  ?'<button class="btn rematch-btn" id="rematchBtn" onclick="startRematch()">🔄 Rövanş Başlat</button>'
-  :'<button class="btn rematch-btn" id="rematchBtn" onclick="requestRematch()">🔄 Rövanş İste</button>';
- $('answers').innerHTML='<div class="result-panel"><div class="result-hero final-hero"><div class="result-kicker">MAÇ TAMAMLANDI</div><div class="final-trophy">'+(isTie?'🤝':'🏆')+'</div><div class="big-score">'+formatPoints(netScores[me]||0)+'</div><div class="result-sub">'+finalHeadline+'</div></div><div class="round-details final-summary"><div class="detail-title">Tüm turlar tamamlandı</div><p style="color:var(--muted);margin:6px 0 0">Final skorları ve oyuncu sıralaması.</p></div><div class="leaderboard">'+rankedRows+'</div><div class="end-actions">'+rematchBtnHtml+'<button class="btn secondary" onclick="returnToMainMenu()">🏠 Ana Menü</button></div></div>';
+  ?'<button class="btn rematch-btn" id="rematchBtn" onclick="startRematch()">Rövanş Başlat</button>'
+  :'<button class="btn rematch-btn" id="rematchBtn" onclick="requestRematch()">Rövanş İste</button>';
+ $('answers').innerHTML='<div class="result-panel"><div class="result-hero final-hero"><div class="result-kicker">TOPLAM PUANIN</div><div class="big-score">'+formatPoints(netScores[me]||0)+'</div><div class="result-sub">'+finalHeadline+'</div></div><div class="round-details final-summary"><div class="detail-title">Final sıralaması</div><p style="color:var(--muted);margin:6px 0 0">Final skorları ve oyuncu sıralaması.</p></div><div class="leaderboard">'+rankedRows+'</div><div class="end-actions">'+rematchBtnHtml+'<button class="btn secondary" onclick="returnToMainMenu()">Ana Menü</button></div></div>';
  $('status').textContent=isTie?'🤝 Maç '+formatPoints(topScore)+' - '+formatPoints(topScore)+' berabere tamamlandı!':'🏆 Oyun tamamlandı!';$('finishBtn').style.display='none';$('finishBtn').classList.add('hidden');
  try{window.scrollTo({top:0,behavior:'smooth'})}catch(e){window.scrollTo(0,0)}
 }
@@ -2900,7 +2900,7 @@ function updateReactionBar(){
  const roomEl = $('room');
  const gameShown = !!(gameEl && !gameEl.classList.contains('hidden') && getComputedStyle(gameEl).display !== 'none');
  const roomShown = !!(roomEl && !roomEl.classList.contains('hidden') && getComputedStyle(roomEl).display !== 'none');
- const home=gameShown&&gameEl.classList.contains('round-phase')?gameEl.querySelector('.game-shell'):roomShown&&!gameShown?document.querySelector('#room .roster'):document.body;
+ const home=gameShown?gameEl.querySelector('.game-shell'):roomShown&&!gameShown?document.querySelector('#room .roster'):document.body;
  if(home&&bar.parentElement!==home)home.appendChild(bar);
  const inActive = (!!roomId) || gameShown || roomShown;
  bar.classList.toggle('hidden', !inActive);
@@ -5180,5 +5180,87 @@ body:has(#reactionBar:not(.hidden)) .toast {
 #game.round-phase:not(:has(.hidden-answers)) #wheelArea:is(.wheel-wrap)::before,#game.round-phase:not(:has(.hidden-answers)) #wheelArea::after{display:none!important}
 #game.round-phase #wheelArea{width:100%!important}
 #game.round-phase:has(.hidden-answers) #letter{width:86px!important;height:86px!important;font-size:46px!important}
+</style>
+<style id="night-match">
+#game:is(.voting-phase,.results-phase,.round-phase){
+ --ink:#f2fbff;--sea:#5ce6d1;--edge:#284350;--deep:#091521;--card:#102331;
+ & .game-shell{background:linear-gradient(155deg,#102735,#091521 480px)!important;border-color:var(--edge)!important}
+ & .game-header{background:#081520!important;border-color:var(--edge)!important}
+ & :is(.roundnum,.progress-pill,.detail-total,.score-pill,.own-answer-label){background:#12393f!important;border-color:#235b60!important;color:#89f5df!important}
+ & :is(.result-next,.rematch-btn,#finishBtn:not(:disabled):not(.waiting)){background:linear-gradient(110deg,#53ead3,#58c9ef)!important;color:#061925!important;box-shadow:none!important}
+ & #reactionBar{position:relative!important;inset:auto!important;transform:none!important;margin:18px auto 0!important;max-width:100%!important;background:#091823!important;border-color:var(--edge)!important}
+ & #answers :is(.answer,.answer-result,.vote-category,.leader-row){background:var(--card)!important;border:1px solid var(--edge)!important;box-shadow:none!important;border-radius:16px!important}
+ & #answers :is(.answer label,.answer-cat,.detail-kicker,.result-kicker,.vote-category-title,.ai-info-btn){color:var(--sea)!important}
+ & #answers .answer:focus-within{border-color:var(--sea)!important;box-shadow:0 0 0 3px #5ce6d11f!important}
+ & .timer-fill{background:linear-gradient(90deg,#26bda8,#58c9ef)!important}
+ & #wheel{filter:hue-rotate(-83deg)}
+}
+#game:is(.voting-phase,.results-phase){
+ & .scorebar,& .vote-discussion-note,& .score-rules,& .final-summary p,& .vote-note{display:none!important}
+ & .game-shell{padding:clamp(10px,2vw,24px)!important}
+ & #answers{max-width:1000px!important;width:100%!important;margin:0 auto!important}
+ & #answers :is(.vote-header,.result-hero){background:radial-gradient(ellipse at 95% 0%,#17525385,transparent 65%),linear-gradient(115deg,#102636,#0c1d2a)!important;border:1px solid #30515c!important;border-radius:20px!important;padding:22px!important;text-align:left!important;margin:14px 0 20px!important}
+ & #answers .vote-letter-badge{float:right!important;background:#0a1e28!important;border:1px solid #28605f!important;color:#92cdcd!important;box-shadow:none!important;margin:0 0 6px 10px!important}
+ & #answers .vote-letter-badge span{color:var(--sea)!important;-webkit-text-fill-color:var(--sea)!important}
+ & #answers .vote-title{font-size:clamp(21px,3vw,29px)!important;letter-spacing:-.6px!important;margin:0 0 7px!important;text-align:left!important}
+ & #answers .vote-help{margin:0!important;text-align:left!important;color:#b6cdd6!important;max-width:none!important}
+ & #answers .vote-grid{display:grid!important;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr))!important;gap:16px!important;align-items:start!important}
+ & #answers .vote-category{overflow:hidden!important;padding:0!important;min-width:0!important}
+ & #answers .vote-category-title{padding:13px 16px!important;margin:0!important;background:#153441!important;letter-spacing:1.3px!important}
+ & #answers .vote-category-title:before{display:none!important}
+ & #answers .vote-card{background:none!important;border:0!important;padding:0!important;gap:0!important;box-shadow:none!important}
+ & #answers .vote-player{display:grid!important;grid-template-columns:34px minmax(0,1fr) auto!important;gap:5px 10px!important;padding:14px!important;background:none!important;border:0!important;border-radius:0!important;margin:0!important;align-items:center!important}
+ & #answers .vote-player+.vote-player{border-top:1px solid var(--edge)!important}
+ & #answers .vote-player>.avatar{grid-area:1/1!important;align-self:start!important}
+ & #answers .vote-info{grid-area:1/2!important;min-width:0!important}
+ & #answers .vote-actions{grid-area:1/3!important;display:flex!important;gap:7px!important}
+ & #answers .vote-name-row{flex-wrap:wrap!important}
+ & #answers :is(.vote-name,.vote-value,.leader-name,.answer-text,.result-sub){white-space:normal!important;overflow-wrap:anywhere!important;min-width:0!important}
+ & #answers .vote-name{color:#adc6d2!important;font-size:12px!important}
+ & #answers .vote-value{font-size:18px!important;line-height:1.3!important}
+ & #answers .ai-info{grid-column:2/-1!important;grid-row:2!important;padding:0!important;margin:0!important;border:0!important;background:none!important;min-width:0!important}
+ & #answers .ai-info-btn{padding:3px 0!important;background:none!important;border:0!important;font-size:12px!important}
+ & #answers .vote-circle{width:44px!important;height:44px!important;border-radius:13px!important}
+ & #answers .vote-circle:not(.selected){background:#091b27!important;border:1px solid #35505e!important}
+ & #answers .vote-circle.yes:not(.selected){color:#6fe6c4!important}
+ & #answers .vote-circle.no:not(.selected){color:#ff93a2!important}
+ & #answers .result-hero{text-align:center!important}
+ & #answers .big-score{font-size:48px!important;background:none!important;color:var(--ink)!important;-webkit-text-fill-color:var(--ink)!important}
+ & #answers .result-sub{color:#c8dee6!important}
+ & #answers .round-details{background:none!important;padding:0!important;border:0!important;box-shadow:none!important;margin:18px 0!important}
+ & #answers .answer-results-grid{display:grid!important;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr))!important;gap:12px!important}
+ & #answers .answer-result{padding:15px!important;min-width:0!important}
+ & #answers .answer-decision{flex-flow:row wrap!important;gap:6px!important;padding:8px 10px!important}
+ & #answers .leader-row{display:grid!important;grid-template-columns:28px 34px minmax(0,1fr) auto!important;padding:12px!important;gap:9px!important;align-items:center!important}
+ & #answers .leader-avatar{width:32px!important;height:32px!important}
+ & #answers .leader-row.is-winner{background:linear-gradient(100deg,#423523,#19272e)!important;border-color:#917041!important}
+ & #answers .is-winner :is(.leader-gain,.rank){color:#ffdb89!important}
+ & #answers .rank{background:none!important;font-size:16px!important;width:auto!important}
+ & #answers .leader-name{text-overflow:clip!important;font-size:15px!important}
+ & #answers .end-actions{gap:10px!important}
+}
+@media(max-width:540px){
+ #game:is(.voting-phase,.results-phase) #answers .vote-player{padding:12px!important;grid-template-columns:minmax(0,1fr) auto!important}
+ #game.voting-phase #answers .vote-player>.avatar{display:none!important}
+ #game.voting-phase #answers .vote-player .vote-info{grid-area:1/1!important}
+ #game.voting-phase #answers .vote-player .vote-actions{grid-area:1/2!important}
+ #game.voting-phase #answers .vote-player .ai-info{grid-column:1/-1!important}
+ #game.voting-phase #answers .vote-header{padding:15px!important}
+ #game.voting-phase #answers .vote-letter-badge{float:none!important;margin:0 0 10px!important}
+ #game.results-phase #answers .end-actions{display:grid!important;grid-template-columns:1fr!important}
+}
+#game.results-phase #answers .leader-avatar svg{width:100%!important;height:100%!important}
+#game.results-phase #answers .answer-results-grid:has(>:nth-child(4):last-child){grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr))!important}
+#game.voting-phase #answers .vote-header{text-align:left!important}
+#game.voting-phase #answers .vote-title{line-height:1.2!important}
+#game:is(.voting-phase,.results-phase) #reactionBar{border-color:#315260!important;flex-wrap:wrap!important;height:auto!important}
+@media(max-width:365px){
+ #game .game-header .game-brand{display:none!important}
+ #game .game-header>div:last-child{width:100%!important;justify-content:space-between!important}
+ #game.voting-phase #answers .vote-player .vote-info{grid-column:1/-1!important}
+ #game.voting-phase #answers .vote-player .vote-actions{grid-area:2/2!important}
+ #game.voting-phase #answers .vote-player .ai-info{grid-area:2/1!important}
+ #game.voting-phase #answers .vote-player .ai-info.open{grid-area:3/1/4/3!important}
+}
 </style>
 </body></html>
