@@ -70,6 +70,23 @@ button,input,select,textarea{font:inherit;color:inherit;min-width:0}button{curso
 .vote-player.empty-answer .vote-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .vote-player.empty-answer .vote-note{flex:none;white-space:nowrap;font-size:15px}
 #game.phase-scroll-reset{overflow-anchor:none}
+
+/* Keep the game viewport and the bottom action area independent of document scroll.
+   Mobile Safari can retain the old document offset after a long voting page shrinks. */
+#resultDock:empty{display:none}
+#game .round-transition{position:static;inset:auto;background:none;padding:16px 0;z-index:auto;min-height:200px;align-content:center}
+#game.preparing-phase :is(#wheelArea,#wheelLabel,#timerHud,#rushBanner,#livePlayerProgress,#status,#answers,#finishBtn,.scorebar,#reactionBar){display:none!important}
+@media(max-width:700px){
+ html.game-active,body.game-active{height:100%;max-height:100%;overflow:hidden;overscroll-behavior:none}
+ body.game-active{padding:0;min-height:0}
+ body.game-active .wrap{width:100%;max-width:528px}
+ #game:not(.hidden){display:flex!important;flex-direction:column;height:100vh;height:var(--game-viewport-height,100dvh);min-height:0;overflow:hidden}
+ #game .game-shell{flex:1 1 auto;min-height:0;width:100%;margin:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior-y:contain;align-content:start;padding:calc(20px + env(safe-area-inset-top,0px)) 14px calc(28px + env(safe-area-inset-bottom,0px));overflow-anchor:none}
+ #game.round-phase.compact-round .game-shell{padding-bottom:calc(28px + env(safe-area-inset-bottom,0px))}
+ #game #resultDock{flex:none}
+ #game.results-phase:not(.final-phase) .result-actions{position:static;inset:auto;margin:0;width:100%;transform:none}
+ #game.results-phase:not(.final-phase) .result-panel{padding-bottom:0}
+}
 </style>
 <script src="/isim-sehir-sesler.js"></script>
 </head>
@@ -96,10 +113,10 @@ button,input,select,textarea{font:inherit;color:inherit;min-width:0}button{curso
 <section class="room-surface setup"><div class="surface-heading"><div><span>ODA KURALLARI</span><h2>Maç ayarları</h2></div></div><div id="roomSettingsSummary" class="room-settings-summary"></div><button id="botBtn" class="secondary-room-btn" onclick="addBot()">＋ Bot ekle</button></section>
 <footer class="room-start"><div><strong id="roomStartTitle">Hazır mısınız?</strong><span id="roomStartDesc">Herkes katıldığında oyunu başlat.</span></div><button id="startBtn" class="room-start-btn" onclick="startGame()">Oyunu Başlat →</button></footer>
 </div></section>
-<section id="game" class="screen-game hidden"><div class="game-shell"><header class="game-header"><div class="game-brand"><span></span> İsim Şehir</div><div style="display:flex;align-items:center;gap:8px;"><button id="muteBtn" class="room-icon-btn mute-btn" type="button" data-sound-toggle aria-label="Sesi Aç/Kapat" title="Ses Aç/Kapat">🔊</button><span id="roundNo" class="roundnum">1. Tur</span><button class="room-icon-btn" onclick="openGameMenu()">Menü</button></div></header><div id="gameNetBanner" class="game-net-banner hidden"><span id="gameNetText">🟠 Bağlantı kesildi — yeniden bağlanılıyor...</span><button type="button" class="reconnect-btn" onclick="forceReconnect()">🔄 Yeniden Bağlan</button></div><div id="wheelArea" class="wheel-wrap"><div class="wheel-pointer"></div><div id="wheel" class="wheel"><div id="letter" class="wheel-center">?</div></div><div id="wheelBurst" class="wheel-burst">HARF HAZIR</div></div><div id="wheelLabel" class="wheel-label">Harf seçiliyor...</div><div id="rushBanner" class="rush-banner hidden"><span class="rush-icon">🛑</span><span class="rush-kicker">İSİM ŞEHİR DURDU!</span><span id="rushText" class="rush-sub">Rakip bitirdi, son 15 saniye!</span></div>
-<div class="timer-hud" id="timerHud"><div class="timer-row"><span>KALAN SÜRE</span><strong id="compactLetter"></strong><span id="compactDot" aria-hidden="true">·</span><strong id="timer">120 sn</strong></div><div class="timer-track"><div id="timerFill" class="timer-fill"></div></div></div><div id="livePlayerProgress" class="live-progress hidden" aria-live="polite"></div><div id="status" class="status">Cevaplarını seçilen harfle doldur.</div><div id="answers" class="answers"></div><button id="finishBtn" class="game-submit-btn" onclick="finishRound()">Cevapları Gönder →</button><div class="scorebar"><div class="score"><span>Toplam Puan</span><b id="myScore">0</b></div><div class="score"><span id="leaderLabel">Lider</span><span id="leaderName">—</span><b id="enemyScore">0</b></div><div class="score"><span>Bu Tur</span><b id="roundScore">0</b></div></div></div></section>
+<section id="game" class="screen-game hidden"><div class="game-shell"><header class="game-header"><div class="game-brand"><span></span> İsim Şehir</div><div style="display:flex;align-items:center;gap:8px;"><button id="muteBtn" class="room-icon-btn mute-btn" type="button" data-sound-toggle aria-label="Sesi Aç/Kapat" title="Ses Aç/Kapat">🔊</button><span id="roundNo" class="roundnum">1. Tur</span><button class="room-icon-btn" onclick="openGameMenu()">Menü</button></div></header><div id="roundTransition" class="round-transition" role="status" aria-live="polite" aria-hidden="true"><div class="round-transition-card"><div class="round-transition-kicker">YENİ TUR HAZIRLANIYOR</div><div id="roundTransitionTitle" class="round-transition-title">3. TUR</div><div id="roundTransitionSub" class="round-transition-sub">Harf hazırlanıyor...</div><div class="round-transition-progress"><span></span><span></span><span></span></div></div></div><div id="gameNetBanner" class="game-net-banner hidden"><span id="gameNetText">🟠 Bağlantı kesildi — yeniden bağlanılıyor...</span><button type="button" class="reconnect-btn" onclick="forceReconnect()">🔄 Yeniden Bağlan</button></div><div id="wheelArea" class="wheel-wrap"><div class="wheel-pointer"></div><div id="wheel" class="wheel"><div id="letter" class="wheel-center">?</div></div><div id="wheelBurst" class="wheel-burst">HARF HAZIR</div></div><div id="wheelLabel" class="wheel-label">Harf seçiliyor...</div><div id="rushBanner" class="rush-banner hidden"><span class="rush-icon">🛑</span><span class="rush-kicker">İSİM ŞEHİR DURDU!</span><span id="rushText" class="rush-sub">Rakip bitirdi, son 15 saniye!</span></div>
+<div class="timer-hud" id="timerHud"><div class="timer-row"><span>KALAN SÜRE</span><strong id="compactLetter"></strong><span id="compactDot" aria-hidden="true">·</span><strong id="timer">120 sn</strong></div><div class="timer-track"><div id="timerFill" class="timer-fill"></div></div></div><div id="livePlayerProgress" class="live-progress hidden" aria-live="polite"></div><div id="status" class="status">Cevaplarını seçilen harfle doldur.</div><div id="answers" class="answers"></div><button id="finishBtn" class="game-submit-btn" onclick="finishRound()">Cevapları Gönder →</button><div class="scorebar"><div class="score"><span>Toplam Puan</span><b id="myScore">0</b></div><div class="score"><span id="leaderLabel">Lider</span><span id="leaderName">—</span><b id="enemyScore">0</b></div><div class="score"><span>Bu Tur</span><b id="roundScore">0</b></div></div></div><div id="resultDock"></div></section>
 </main>
-<div id="gameMenu" class="menu-overlay" onclick="if(event.target===this)closeGameMenu()"><div class="menu-box"><h2>Oyun Menüsü</h2><p>Oyundan çıkabilir, ana menüye dönebilir veya oyuna devam edebilirsin.</p><button class="btn cancel-btn" onclick="closeGameMenu()">Oyuna Devam Et</button><button class="btn secondary" onclick="returnToMainMenu()">Ana Menüye Dön</button><button class="btn danger-btn" onclick="leaveGame()">Odadan Çık</button></div></div><div id="roundTransition" class="round-transition" aria-hidden="true"><div class="round-transition-card"><div class="round-transition-kicker">YENİ TUR HAZIRLANIYOR</div><div id="roundTransitionTitle" class="round-transition-title">3. TUR</div><div id="roundTransitionSub" class="round-transition-sub">Harf hazırlanıyor...</div><div class="round-transition-progress"><span></span><span></span><span></span></div></div></div><div id="toast" class="toast"></div>
+<div id="gameMenu" class="menu-overlay" onclick="if(event.target===this)closeGameMenu()"><div class="menu-box"><h2>Oyun Menüsü</h2><p>Oyundan çıkabilir, ana menüye dönebilir veya oyuna devam edebilirsin.</p><button class="btn cancel-btn" onclick="closeGameMenu()">Oyuna Devam Et</button><button class="btn secondary" onclick="returnToMainMenu()">Ana Menüye Dön</button><button class="btn danger-btn" onclick="leaveGame()">Odadan Çık</button></div></div><div id="toast" class="toast"></div>
 <div id="reactionContainer" class="reaction-container" aria-hidden="true"></div>
 <div id="reactionBar" class="reaction-bar hidden">
   <div class="reaction-emojis">
@@ -152,6 +169,29 @@ function renderAvatarPickers(){['hostAvatarGrid','guestAvatarGrid'].forEach(id=>
 function openGameMenu(){const m=$('gameMenu');if(m)m.classList.add('show')}
 function closeGameMenu(){const m=$('gameMenu');if(m)m.classList.remove('show')}
 let cancelPhaseScrollReset=null;
+let roundTransitionTimers=[], roundTransitionSerial=0, wheelRevealTimer=0;
+function mobileGameScroller(){
+ const game=$('game');
+ return game&&!game.classList.contains('hidden')&&window.matchMedia('(max-width:700px)').matches?game.querySelector('.game-shell'):null;
+}
+function scrollGameTop(){
+ const scroller=mobileGameScroller();
+ if(scroller)scroller.scrollTop=0;
+ const root=document.scrollingElement||document.documentElement;
+ root.scrollTop=0;
+ document.body.scrollTop=0;
+ window.scrollTo(0,0);
+}
+function clearResultDock(){const dock=$('resultDock');if(dock)dock.replaceChildren()}
+function mountResultDock(){const footer=$('answers').querySelector('.result-actions');clearResultDock();if(footer)$('resultDock').appendChild(footer)}
+function cancelRoundTransition(){
+ roundTransitionSerial++;
+ roundTransitionTimers.forEach(clearTimeout);roundTransitionTimers=[];
+ const box=$('roundTransition');
+ if(box){box.classList.remove('show','ready');box.setAttribute('aria-hidden','true')}
+ $('game')?.classList.remove('preparing-phase');
+}
+
 function resetGamePhaseScroll(){
  if(cancelPhaseScrollReset)cancelPhaseScrollReset();
  const game=$('game'), answers=$('answers'), phase=roundState?.phase;
@@ -171,9 +211,7 @@ function resetGamePhaseScroll(){
  };
  const reset=()=>{
    if(!activeReset||game.classList.contains('hidden')||roundState?.phase!==phase||answers.firstElementChild!==content){stop();return}
-   const scrollRoot=document.scrollingElement||document.documentElement;
-   scrollRoot.scrollTop=0;
-   window.scrollTo(0,0);
+   scrollGameTop();
  };
  function schedule(){cancelAnimationFrame(raf);raf=requestAnimationFrame(reset)}
  game.classList.add('phase-scroll-reset');
@@ -195,6 +233,9 @@ function setActiveScreen(screen){
  const showLobby=screen==='lobby';
  const showRoom=screen==='room';
  const showGame=screen==='game';
+ document.documentElement.classList.toggle('game-active',showGame);
+ document.body.classList.toggle('game-active',showGame);
+ if(!showGame){cancelRoundTransition();clearResultDock();if(cancelPhaseScrollReset)cancelPhaseScrollReset();}
  if(hero)hero.classList.toggle('hidden',!showLobby);
  if(lobby)lobby.classList.toggle('hidden',!showLobby);
  if(quick)quick.classList.toggle('hidden',!showLobby);
@@ -219,6 +260,7 @@ function setActiveScreen(screen){
  if(typeof updateReactionBar==='function')updateReactionBar();
 }
 function resetLocalGameState(){
+ cancelRoundTransition();clearResultDock();if(cancelPhaseScrollReset)cancelPhaseScrollReset();
  stopWheelSpin();
  cancelAttempt();
  clearAnswerDraft();
@@ -427,6 +469,8 @@ function restoreGuestSession(){
   showVoting({votes:netVotes||{},votingDone:votingDone||{}});
  }else if(phase==='results'&&lastVotingResult){
   showResults(lastVotingResult.gains||{},lastVotingResult.details||[],lastVotingResult.scores||netScores);
+ }else if(phase==='preparing'){
+  setActiveScreen('game');resetRoundVisuals();showRoundTransition(()=>{});
  }
  setupMultiplayer(true);
  return true;
@@ -469,6 +513,7 @@ function restoreHostPhase(data){
   $('answers').innerHTML=cats.map(c=>{const x=answerForCategory(mine,c)||{val:''};return '<div class="answer answer-filled"><label>'+esc(c)+'</label><input maxlength="30" data-cat="'+esc(c)+'" value="'+esc(x.val||'')+'" disabled></div>'}).join('');
   $('answers').classList.remove('hidden-answers');$('status').textContent='📨 Cevaplar bekleniyor...';$('finishBtn').style.display='';$('finishBtn').classList.remove('hidden');$('finishBtn').disabled=true;$('finishBtn').textContent='✓ Cevapların kaydedildi';$('finishBtn').classList.add('waiting');
  }else if(phase==='results'&&lastVotingResult){showResults(lastVotingResult.gains||{},lastVotingResult.details||[],lastVotingResult.scores||netScores)}
+ else if(phase==='preparing'){resetRoundVisuals();newRound(letterNow||null,true)}
  else{setActiveScreen('room');renderPlayers();renderRoomSettingsSummary();}
 }
 // Preserve PeerJS defaults so constrained networks can also use its TURN relays.
@@ -762,7 +807,7 @@ function bindConnection(conn){
       
       toast('🔥 Host rövanşı başlattı! 1. Tur hazırlanıyor...');
       resetRoundVisuals();
-      try{window.scrollTo({top:0,behavior:'smooth'})}catch(e){window.scrollTo(0,0)}
+      showRoundTransition(()=>{});
       return;
     }
    if(data.type==='roomFull'&&!isHost){
@@ -1303,7 +1348,7 @@ function bindGameSettingSync(){
  })});
 }
 
-function focusWheelOnScreen(){try{window.scrollTo({top:0,behavior:'auto'})}catch(e){window.scrollTo(0,0)}}
+function focusWheelOnScreen(){scrollGameTop()}
 function startGame(){
  const rush=$('rushBanner');if(rush){rush.classList.add('hidden');rush.classList.remove('show');}
  const settings=currentGameSettings();
@@ -1321,6 +1366,7 @@ function updateTimerHud(){
  if(timer){timer.classList.toggle('critical',seconds<=3);}
 }function selectedDuration(){return Number($('durationSelect')?.value||120)}
 function resumeActiveRound(data){
+ cancelRoundTransition();clearResultDock();
  stopWheelSpin();
  setActiveScreen('game');
  $('game').classList.remove('voting-phase','results-phase','final-phase');
@@ -1355,7 +1401,7 @@ function resumeActiveRound(data){
  $('finishBtn').disabled=false;
  $('finishBtn').classList.add('finish-pulse');
  $('finishBtn').onclick=finishRound;
- renderLiveProgress();
+ renderLiveProgress();resetGamePhaseScroll();
  timerId=setInterval(()=>{
    if(token!==roundToken)return;
    seconds--;
@@ -1366,6 +1412,7 @@ function resumeActiveRound(data){
  },1000);
 }
 function newRound(forcedLetter=null,announce=true){
+ cancelRoundTransition();clearResultDock();
  renderLeaderScore();
  if(!cats.length){toast('Kategori seçilmedi.',true);return}
  clearAnswerDraft();
@@ -1400,12 +1447,14 @@ function newRound(forcedLetter=null,announce=true){
  // including rounds reached after a reconnect on a guest device.
  $('finishBtn').style.display='';$('finishBtn').classList.remove('hidden');$('finishBtn').textContent='Cevapları Gönder';$('finishBtn').disabled=true;$('finishBtn').onclick=finishRound;
  $('wheelLabel').textContent='Harf seçiliyor...';
+ resetGamePhaseScroll();
  stopWheelSpin();
  if($('wheelSelect')?.value==='off'){revealRound(token);return}
  startWheelSpin(token);
 }
 let lastTickTime=0;
 function stopWheelSpin(){
+ clearTimeout(wheelRevealTimer);wheelRevealTimer=0;
  window.__isWheelSpinning=false;
  if(wheelSpinFrame){cancelAnimationFrame(wheelSpinFrame);wheelSpinFrame=0}
  const wheel=$('wheel');if(wheel){wheel.classList.remove('spinning');wheel.style.setProperty('transform','','important')}
@@ -1425,7 +1474,7 @@ function startWheelSpin(token){
  lastTickTime=0;
  let nextTickInterval=65;
  function frame(now){
-  if(token!==roundToken){stopWheelSpin();return}
+  if(token!==roundToken||roundState?.phase!=='round')return;
   const elapsed=now-start;
   const t=Math.min(1,elapsed/duration);
   const currentDeg=ease(t)*turns*360;
@@ -1449,6 +1498,7 @@ function startWheelSpin(token){
   }
  }
  wheelSpinFrame=requestAnimationFrame(frame);
+ wheelRevealTimer=setTimeout(()=>{if(token===roundToken&&roundState?.phase==='round'&&$('answers').classList.contains('hidden-answers'))revealRound(token)},duration+100);
 }
 function answerDraftKey(){
  return 'isim_sehir_answer_draft_v1';
@@ -1566,7 +1616,7 @@ function renderLiveProgress(){
  box.classList.remove('hidden');
 }
 function revealRound(token){
- if(token!==roundToken)return;const rushEl=$('rushBanner');if(rushEl){rushEl.classList.add('hidden');rushEl.classList.remove('show');}stopWheelSpin();const w=$('wheel');if(w){w.classList.remove('reveal-pop');void w.offsetWidth;w.classList.add('reveal-pop');}const letEl=$('letter');if(letEl){letEl.classList.remove('reveal-pop');void letEl.offsetWidth;letEl.classList.add('reveal-pop');letEl.textContent=letterNow;}$('wheelLabel').textContent='Seçilen harf';$('answers').classList.remove('hidden-answers');bindAnswerArena();playUiSound('harf');$('status').textContent='Cevaplarını '+letterNow+' harfiyle doldur.';try{window.scrollTo({top:0,behavior:'auto'})}catch(e){window.scrollTo(0,0)}setTimeout(()=>{const fi=$('answers')?.querySelector('input');if(token===roundToken&&roundState?.phase==='round'&&fi&&!$('answers').contains(document.activeElement)){try{fi.focus({preventScroll:true})}catch(e){fi.focus()}}},120);
+ if(token!==roundToken||roundState?.phase!=='round'||!$('answers').classList.contains('hidden-answers'))return;const rushEl=$('rushBanner');if(rushEl){rushEl.classList.add('hidden');rushEl.classList.remove('show');}stopWheelSpin();const w=$('wheel');if(w){w.classList.remove('reveal-pop');void w.offsetWidth;w.classList.add('reveal-pop');}const letEl=$('letter');if(letEl){letEl.classList.remove('reveal-pop');void letEl.offsetWidth;letEl.classList.add('reveal-pop');letEl.textContent=letterNow;}$('wheelLabel').textContent='Seçilen harf';$('answers').classList.remove('hidden-answers');bindAnswerArena();playUiSound('harf');$('status').textContent='Cevaplarını '+letterNow+' harfiyle doldur.';resetGamePhaseScroll();if(!mobileGameScroller())setTimeout(()=>{const fi=$('answers')?.querySelector('input');if(token===roundToken&&roundState?.phase==='round'&&fi&&!$('answers').contains(document.activeElement)){try{fi.focus({preventScroll:true})}catch(e){fi.focus()}}},120);
  const burst=$('wheelBurst');if(burst){burst.textContent='HARF: '+letterNow;burst.classList.remove('show');void burst.offsetWidth;burst.classList.add('show');}
  seconds=selectedDuration();$('timer').textContent=seconds+' sn';$('timer').classList.remove('danger','critical');updateTimerHud();
  // Always make the submission button visible again after wheel/reconnect.
@@ -1826,6 +1876,7 @@ function voteRow(owner,x,empty=false){
  return '<div class="vote-player" data-owner="'+esc(owner)+'" data-answer="'+esc(answerOwner)+'"><div class="avatar '+(owner.startsWith('bot')?'bot':'')+'">'+avatarSvg(ownerAvatar,true)+'</div><div class="vote-info"><div class="vote-name-row"><div class="vote-name">'+esc(answerOwner)+'</div>'+ownBadge+'</div><div class="vote-value">'+esc(displayVal)+'</div><div class="vote-note">Oylar</div><div class="vote-voters">'+botVotes+humanVotes+'<span class="player-vote my-vote pending"></span></div></div>'+aiBlock+'<div class="vote-actions">'+voterButtons+'</div></div>';
 }
 function showVoting(sync=null){
+ cancelRoundTransition();clearResultDock();
  const wasVoting=$('game').classList.contains('voting-phase')&&$('answers').classList.contains('voting-mode');
  if(!wasVoting&&$('game').contains(document.activeElement))document.activeElement.blur();
  clearInterval(timerId);
@@ -2149,6 +2200,7 @@ function pointsRuleText(d){
  return 'Benzersiz cevap';
 }
 function showResults(gains,details=[],scoresOverride=null){playUiSound('puan');
+ cancelRoundTransition();clearResultDock();
  if($('game').contains(document.activeElement))document.activeElement.blur();
  clearInterval(timerId);
  setActiveScreen('game');
@@ -2178,7 +2230,7 @@ function showResults(gains,details=[],scoresOverride=null){playUiSound('puan');
    return '<article class="answer-result '+state+' '+(duplicate?'split-answer':'')+'" style="animation-delay:'+Math.min(di*70,350)+'ms"><div class="answer-result-top"><div class="answer-cat">'+esc(d.cat)+'</div><div class="answer-points '+state+'">'+(points?'+'+formatPoints(points):'0')+'</div></div><div class="answer-text">'+esc(d.answer||'Cevap yok')+'</div><div class="answer-meta"><span class="vote-stat yes-stat">'+yes+' doğru</span><span class="vote-stat no-stat">'+no+' yanlış</span><span class="vote-rule">'+pointsRuleText(d)+splitText+'</span></div><div class="answer-decision '+state+'"><b>'+decisionIcon+' '+decision+'</b><span>'+voteBalance+(duplicate?' · '+d.duplicateCount+' oyuncu aynı cevabı verdi':'')+'</span></div></article>';
  }).join('');
  let html='<div class="result-panel"><div class="result-hero"><div class="result-kicker">TUR '+round+' TAMAMLANDI</div><div class="result-score-row"><div class="big-score">+'+formatPoints(gains[me]||0)+'</div><span class="score-pill">TUR PUANI</span></div><div class="result-sub">Toplam puanın <b>'+formatPoints(scores[me]??myScore??0)+'</b></div><div class="score-rules"><span>✨ Benzersiz doğru: <b>10</b></span><span>👥 Aynı cevap: <b>puan bölünür</b></span></div></div><div class="round-details"><div class="detail-head"><div><div class="detail-kicker">TUR DETAYLARI</div><div class="detail-title">Cevapların</div></div><span class="detail-total">'+myDetails.length+' kategori</span></div><div class="answer-results-grid">'+detailHtml+'</div></div><div class="leaderboard">'+list.map((x,i)=>'<div class="leader-row"><div class="rank">'+(list.findIndex(entry=>entry[1]===x[1])+1)+'</div><div class="leader-avatar">'+avatarSvg(leaderboardAvatarId(x[0]))+'</div><div class="leader-name">'+esc(x[0])+'</div><div class="leader-gain">+'+x[1]+'</div></div>').join('')+'</div></div><footer class="result-actions">'+(isHost?(round>=totalRounds?'<button class="btn result-next" onclick="nextRound(event)">Finali Gör <span class="button-arrow">→</span></button>':'<button class="btn result-next" onclick="nextRound(event)">Sonraki Tur ('+(round+1)+'/'+totalRounds+') <span class="button-arrow">→</span></button>'):(round>=totalRounds?'<button class="btn result-next guest-nudge" onclick="nextRound(event)">🏆 Final Sonuçları Bekleniyor · Dürt 👉</button>':'<button class="btn result-next guest-nudge" onclick="nextRound(event)">⏳ Host Başlatıyor · Dürt 👉</button>'))+'</footer>';
- $('answers').innerHTML=html;
+ $('answers').innerHTML=html;mountResultDock();
  const roomParticipants=new Set([...Object.keys(onlinePlayers),...bots.map(b=>b.name),me].filter(Boolean));
  $('status').textContent=roomParticipants.size<=1?'':iAmLeader?'🔥 Lider sensin · 2. oyuncuyla fark: '+gap+' puan':'📊 Lider: '+esc(leader.name)+' · Liderle fark: '+Math.abs(Number(leader.score||0)-Number(myScore))+' puan';
  const myRoundGain=Number(gains[me]||0);
@@ -2190,13 +2242,15 @@ function showResults(gains,details=[],scoresOverride=null){playUiSound('puan');
 }
 function resetRoundVisuals(){
  if(cancelPhaseScrollReset)cancelPhaseScrollReset();
+ if($('game').contains(document.activeElement))document.activeElement.blur();
+ scrollGameTop();cancelRoundTransition();clearResultDock();
  clearInterval(timerId);stopWheelSpin();
- const gamePhaseEl=$('game');if(gamePhaseEl)gamePhaseEl.classList.remove('final-phase');
+ const gamePhaseEl=$('game');if(gamePhaseEl){gamePhaseEl.classList.remove('final-phase','results-phase','voting-phase','round-phase','compact-round');gamePhaseEl.classList.add('preparing-phase')}
  const progEl=$('livePlayerProgress');if(progEl)progEl.classList.add('hidden');
  const wheel=$('wheel');
  if(wheel){wheel.classList.remove('spinning','reveal-pop');wheel.style.transform='';}
  const answers=$('answers');
- if(answers){answers.classList.remove('answers-live');answers.classList.add('hidden-answers');}
+ if(answers){answers.classList.remove('answers-live','results-mode','voting-mode','round-mode','waiting-mode','final-mode');answers.classList.add('hidden-answers');answers.replaceChildren();}
  const finish=$('finishBtn');
  if(finish){finish.classList.remove('finish-pulse');finish.disabled=true;finish.style.display='';finish.classList.remove('hidden');}
  const timerHud=$('timerHud');
@@ -2205,7 +2259,7 @@ function resetRoundVisuals(){
  if(timer)timer.classList.remove('danger','critical');
 }
 function nextRound(ev){
- if(gameFinished)return;
+ if(gameFinished||roundState?.phase!=='results')return;
  if(!isHost){
    triggerReaction('⏩','Hazırım!');
    toast('👉 Hosta hazır olduğunu bildirdin!');
@@ -2234,6 +2288,7 @@ function nextRound(ev){
  });
 }
 function showFinalResults(announce=true){
+ cancelRoundTransition();clearResultDock();
  if($('game').contains(document.activeElement))document.activeElement.blur();
  clearInterval(timerId);
  setActiveScreen('game');
@@ -2404,21 +2459,29 @@ function updateReactionBar(){
  bar.classList.toggle('hidden', !inActive);
 }
 function showRoundTransition(done){
- const box=$('roundTransition');
- if(!box){if(typeof done==='function')done();return}
+ cancelRoundTransition();
+ const box=$('roundTransition'),game=$('game');
+ if(!box||!game){if(typeof done==='function')done();return}
+ const serial=roundTransitionSerial, target=round;
  const title=$('roundTransitionTitle'),sub=$('roundTransitionSub'),dots=[...box.querySelectorAll('.round-transition-dot')];
+ game.classList.add('preparing-phase');
+ $('roundNo').textContent=round+'. Tur';
  title.textContent=round+'. TUR';sub.textContent='Harf hazırlanıyor...';
- box.classList.remove('ready');box.classList.add('show');box.setAttribute('aria-hidden','false');
- dots.forEach(d=>d.classList.remove('active'));
- 
- requestAnimationFrame(()=>{if(dots[0])dots[0].classList.add('active')});
- setTimeout(()=>{sub.textContent='Harf seçiliyor...';if(dots[1])dots[1].classList.add('active');},360);
- setTimeout(()=>{const wheelOn=($('wheelSelect')?.value||'on')!=='off';sub.textContent=wheelOn?'Çark dönmeye hazır!':'Tur başlamaya hazır!';if(dots[2])dots[2].classList.add('active');box.classList.add('ready');},760);
- setTimeout(()=>{
-   box.classList.remove('show','ready');box.setAttribute('aria-hidden','true');
+ box.classList.add('show');box.setAttribute('aria-hidden','false');
+ dots.forEach((d,i)=>d.classList.toggle('active',i===0));
+ resetGamePhaseScroll();
+ const valid=()=>serial===roundTransitionSerial&&target===round&&!game.classList.contains('hidden')&&game.classList.contains('preparing-phase');
+ roundTransitionTimers.push(setTimeout(()=>{if(valid()){sub.textContent='Harf seçiliyor...';if(dots[1])dots[1].classList.add('active')}},360));
+ roundTransitionTimers.push(setTimeout(()=>{if(valid()){const wheelOn=($('wheelSelect')?.value||'on')!=='off';sub.textContent=wheelOn?'Çark dönmeye hazır!':'Tur başlamaya hazır!';if(dots[2])dots[2].classList.add('active');box.classList.add('ready')}},760));
+ roundTransitionTimers.push(setTimeout(()=>{
+   if(!valid())return;
+   // Host starts the round. Guests keep an in-flow waiting card until the
+   // authoritative roundStart arrives, rather than exposing an empty screen.
    if(typeof done==='function')done();
- },1200);
+   if(valid())sub.textContent='Oda sahibi bekleniyor…';
+ },1200));
 }
+
 </script>
 
 
@@ -2477,12 +2540,13 @@ function showRoundTransition(done){
    const upper=Math.max(top,strip.bottom)+8, lower=bottom-12;
    if(lower<=upper)return;
    const delta=field.bottom>lower?field.bottom-lower:field.top<upper?field.top-upper:0;
-   if(Math.abs(delta)>1)window.scrollBy({top:delta,behavior:'instant'});
+   if(Math.abs(delta)>1){const scroller=mobileGameScroller();if(scroller)scroller.scrollTop+=delta;else window.scrollBy({top:delta,behavior:'instant'});}
  }
  function scheduleFocus(){if(!frame)frame=requestAnimationFrame(keepFieldVisible);}
  function updateViewport(){
    const top=Math.max(0,viewport?.offsetTop||0);
    const inset=Math.max(0,document.documentElement.clientHeight-(viewport?.height||innerHeight)-top);
+   game.style.setProperty('--game-viewport-height',Math.max(1,viewport?.height||innerHeight)+'px');
    game.style.setProperty('--visual-top',top+'px');
    game.style.setProperty('--keyboard-inset',inset+'px');
  }
@@ -2506,7 +2570,7 @@ function showRoundTransition(done){
  }
  const resultResize=window.ResizeObserver?new ResizeObserver(measureResultFooter):null;
  function syncResultFooter(){
-   const next=answers.querySelector('.result-actions');
+   const next=document.getElementById('resultDock').querySelector('.result-actions');
    if(next!==resultFooter){
      if(resultFooter)resultResize?.unobserve(resultFooter);
      resultFooter=next;
@@ -2514,7 +2578,7 @@ function showRoundTransition(done){
    }
    measureResultFooter();
  }
- new MutationObserver(syncResultFooter).observe(answers,{childList:true});
+ new MutationObserver(syncResultFooter).observe(document.getElementById('resultDock'),{childList:true});
  new MutationObserver(measureResultFooter).observe(game,{attributes:true,attributeFilter:['class']});
  answers.addEventListener('focusin',()=>{updateViewport();scheduleFocus();});
  viewport?.addEventListener('resize',()=>{updateViewport();scheduleFocus();});
