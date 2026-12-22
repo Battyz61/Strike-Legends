@@ -642,7 +642,7 @@ body, input, button, select, textarea {
 </style>
 </head>
 <body><div class="istanbul-night" aria-hidden="true"></div><main class="wrap">
-<section class="hero main-menu"><span class="hero-logo-mark"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M37 4 13 36h16l-4 24 26-35H35z"/></svg></span><div class="hero-badge"><span class="badge-mark">+</span> ARKADAŞLARLA OYNA <i></i> TÜRKÇE</div><h1>İsim Şehir</h1><p class="hero-sub">Harfini seç, cevaplarını doldur, arkadaşlarının cevaplarını değerlendir ve en yüksek puanı topla.</p></section>
+<section class="hero main-menu"><span class="hero-logo-mark"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M37 4 13 36h16l-4 24 26-35H35z"/></svg></span><div class="hero-badge"><span class="badge-mark">+</span> ARKADAŞLARLA OYNA <i></i> TÜRKÇE</div><h1>İsim Şehir</h1><p class="hero-sub">Kelime bul, puan topla. Arkadaşlarınla yarış.</p></section>
 <section id="lobby" class="grid">
 <div class="card menu-card"><div class="card-icon"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M24 6v10M24 32v10M6 24h10M32 24h10M11 11l7 7M30 30l7 7M37 11l-7 7M18 30l-7 7"/><circle cx="24" cy="24" r="8"/></svg></div><h2>Oda Kur</h2><p>Sen host ol, ayarları belirle ve oda kodunu arkadaşlarınla paylaş.</p><div class="name-hint"><span>Oyuncu adı</span><span id="hostRecent"></span></div><input id="hostName" class="input" maxlength="18" placeholder="Adını yaz"><div class="avatar-picker-label">Avatarını seç</div><div id="hostAvatarGrid" class="avatar-grid"></div><div class="setup-settings">
 <div class="setup-settings-head"><div><small>ODA KURALLARI</small><b>Maç başlamadan önce belirle</b></div><span>HOST</span></div>
@@ -1176,7 +1176,9 @@ function handleVisibilityConnection(){
 }
 function setupMultiplayer(join){
  if(join){connectFreshToHost();return}
- if(typeof Peer==='undefined'){toast('Çok oyunculu bağlantı kütüphanesi yüklenemedi.');return}
+ onlinePlayers[me]={name:me,host:true,avatar:myAvatar};
+ renderPlayers();
+ if(typeof Peer==='undefined'){const ns=document.getElementById('netStatus');if(ns)ns.textContent='Çevrimdışı (botlarla oynanabilir)';toast('Çok oyunculu bağlantı kütüphanesi yüklenemedi.');return}
  try{
   peer=createPeer(roomId);
   peer.on('open',id=>{
@@ -5336,4 +5338,14 @@ body #roundTransition .round-transition-kicker{color:#85efe7!important}
 }
 
 </style>
+<style id="legacy-menu-night">body:has(#lobby:not(.hidden)) .hero.main-menu:not(.hidden){
+display:flex!important;flex-direction:column!important;justify-content:center!important;align-items:flex-start!important;text-align:left!important;box-sizing:border-box!important;width:100%!important;max-width:none!important;min-height:200px!important;padding:clamp(14px,3vw,20px)!important;margin:0 0 12px!important;gap:6px!important;border-radius:16px!important;overflow:hidden!important;background:linear-gradient(90deg,#071024f5,#0a1834d9 55%,#0a183433),url('/bogaz.svg') 75% center / auto 100% no-repeat,#081328!important
+}
+body:has(#lobby:not(.hidden)) .hero.main-menu:not(.hidden) :is(.hero-logo-mark,.hero-badge){display:none!important}
+body:has(#lobby:not(.hidden)) .hero.main-menu:not(.hidden) h1{
+margin:0!important;max-width:min(92%,480px)!important;text-align:left!important;font-size:clamp(2rem,6vw,4.25rem)!important;line-height:1.1!important;letter-spacing:-.045em!important;font-weight:800!important;background:linear-gradient(95deg,#fff 15%,#ffd27d 65%,#f59e0b)!important;-webkit-background-clip:text!important;background-clip:text!important;color:transparent!important;-webkit-text-fill-color:transparent!important;text-shadow:none!important
+}
+body:has(#lobby:not(.hidden)) .hero.main-menu:not(.hidden) .hero-sub{
+margin:0!important;max-width:min(90%,440px)!important;text-align:left!important;font-size:clamp(.82rem,2.4vw,.95rem)!important;line-height:1.35!important;color:#ebf2ffe0!important;display:-webkit-box!important;-webkit-line-clamp:2!important;line-clamp:2!important;-webkit-box-orient:vertical!important;overflow:hidden!important
+}</style>
 </body></html>
