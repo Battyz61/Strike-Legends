@@ -20,53 +20,72 @@ function roomParams(mode: "create" | "join", name: string, code?: string, avatar
   return params
 }
 
-// Isolate the turning sheet so the lobby's styles and fixed footer are never transformed.
-function revealRoom() {
-  const menu = document.getElementById("root")!
-  const pages = document.getElementById("room-pages")!
-  const theme = document.getElementById("notebook-theme") as HTMLStyleElement
-  const sheet = document.createElement("div")
-  sheet.inert = true
-  sheet.style.cssText = "position:fixed;inset:0;z-index:10000;overflow:hidden;transform-origin:left center;pointer-events:none;background:#fbfaf4"
-  const shadow = sheet.attachShadow({mode:"closed"})
-  const styles = document.createElement("style")
-  // Freeze the current menu, including filled inputs and the mobile scroll offset.
-  const menuStyles = Array.from(document.styleSheets).filter(s =>
-    s.ownerNode !== theme && (!s.href || new URL(s.href).origin === location.origin))
-  styles.textContent = menuStyles.map(s => {
-    try { return Array.from(s.cssRules, r => r.cssText).join("\n") } catch { return "" }
-  }).join("\n")
-    .replaceAll(":root",":host") + "\n:host{font-size:18px} body{margin:0}"
-  const copy = document.createElement("body")
-  copy.append(menu.cloneNode(true))
-  const settings = menu.querySelectorAll("select")
-  copy.querySelectorAll("select").forEach((select,i) => {select.selectedIndex = settings[i].selectedIndex})
-  copy.style.marginTop = -window.scrollY + "px"
-  shadow.append(styles,copy)
-  document.body.append(sheet)
-  menu.hidden = true
-  menuStyles.forEach(s => {s.disabled = true})
-  theme.media = "all"
-  pages.hidden = false
-  pages.inert = true
-  history.replaceState(null,"","/oyun")
-  window.scrollTo(0,0)
-  const finish = () => {
-    sheet.remove()
-    pages.inert = false
-    window.scrollTo(0,0)
+function sayfaCevir(eski: HTMLElement, yeni: HTMLElement) {
+  const tema = document.getElementById("notebook-theme") as HTMLStyleElement
+  const menuStilleri = Array.from(document.styleSheets).filter(s =>
+    s.ownerNode !== tema && (!s.href || new URL(s.href).origin === location.origin))
+  const bitir = () => {
+    yeni.inert = false
+    scrollTo(0, 0)
   }
-  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches
-  try { window.SESLER?.gonder?.() } catch { /* Audio may be unavailable on mobile. */ }
-  if (!sheet.animate) {finish();return}
-  try {
-    const turn = sheet.animate(reduced ? [{opacity:1},{opacity:0}] : [
-    {transform:"perspective(1800px) rotateY(0deg)",boxShadow:"0 0 0 transparent"},
-    {transform:"perspective(1800px) rotateY(-48deg)",boxShadow:"12px 0 26px #1c2f6b44",offset:0.58},
-    {transform:"perspective(1800px) rotateY(-90deg)",boxShadow:"0 0 0 transparent"}
-  ], {duration:reduced ? 130 : 500,easing:"cubic-bezier(.42,0,.32,1)",fill:"forwards"})
-    turn.finished.then(finish,finish)
-  } catch { finish() }
+  const goster = () => {
+    eski.hidden = true
+    menuStilleri.forEach(s => { s.disabled = true })
+    tema.media = "all"
+    yeni.hidden = false
+    yeni.inert = true
+    scrollTo(0, 0)
+    try { window.SESLER?.gonder?.() } catch { /* Ses isteğe bağlı. */ }
+  }
+  if (!yeni.animate) { goster(); bitir(); return }
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    goster()
+    yeni.animate([{ opacity: 0 }, { opacity: 1 }], 200).finished.then(bitir, bitir)
+    return
+  }
+  const kutu = eski.getBoundingClientRect();
+  const sahne = document.createElement("div");
+  sahne.style.cssText = "position:fixed;inset:0;z-index:1000;perspective:1800px;pointer-events:none";
+  const yaprak = document.createElement("div");
+  yaprak.style.cssText = "position:absolute;inset:0;overflow:hidden;transform-origin:left center;" +
+    "background:#FBFAF4 repeating-linear-gradient(transparent 0 31px,#CBD8F0 31px 32px)";
+  const kopya = eski.cloneNode(true) as HTMLElement;
+  const yazilan = eski.querySelectorAll<HTMLInputElement | HTMLSelectElement>("input,select");
+  kopya.querySelectorAll<HTMLInputElement | HTMLSelectElement>("input,select").forEach((e, i) => e.value = yazilan[i].value);
+  kopya.style.cssText += `;position:absolute;margin:0;top:${kutu.top}px;left:${kutu.left}px;width:${kutu.width}px`;
+  const golge = document.createElement("div");
+  golge.style.cssText = "position:absolute;inset:0;background:linear-gradient(90deg,transparent 40%,#1C2F6B66);opacity:0";
+  // Menü kopyasını lobi temasından ayır. Asıl menünün stilleri geçişte kapanır.
+  sahne.inert = true
+  const katman = yaprak.attachShadow({mode:"closed"})
+  const stil = document.createElement("style")
+  stil.textContent = menuStilleri.map(s => {
+    try { return Array.from(s.cssRules, r => r.cssText).join("\n") } catch { return "" }
+  }).join("\n").replaceAll(":root",":host") + "\n:host{font-size:18px;line-height:1.3}"
+  katman.append(stil, kopya, golge)
+  sahne.append(yaprak); document.body.append(sahne);
+  goster();
+  yaprak.style.willChange = "transform";
+  yaprak.style.backfaceVisibility = "hidden";
+  // Ölçeklenen kapsayıcı sabit başlatma düğmesinin referans alanı olur.
+  const oncekiStil = yeni.style.cssText
+  yeni.style.cssText += ";position:fixed;inset:0;padding:inherit;overflow:hidden"
+  const ayar: KeyframeAnimationOptions = { duration: 1100, easing: "cubic-bezier(.65,0,.35,1)", fill: "both" };
+  const hareketler = [
+    yaprak.animate([{ transform: "rotateY(0deg)" }, { transform: "rotateY(-105deg)" }], ayar),
+    golge.animate([{ opacity: 0 }, { opacity: .8 }], ayar),
+    yeni.animate([{ opacity: .4, transform: "scale(.97)" }, { opacity: 1, transform: "scale(1)" }],
+      { duration: 1100, easing: ayar.easing })
+  ];
+  // Kopya ekrana çizilmeden başlamasın (ilk karede takılmayı önler)
+  hareketler.forEach(h => h.pause());
+  requestAnimationFrame(() => requestAnimationFrame(() => hareketler.forEach(h => h.play())));
+  const temizle = () => {
+    sahne.remove()
+    yeni.style.cssText = oncekiStil
+    bitir()
+  }
+  Promise.allSettled(hareketler.map(h => h.finished)).then(temizle)
 }
 
 export default function App() {
@@ -127,7 +146,8 @@ export default function App() {
       window.SESLER?.hata()
       return
     }
-    revealRoom()
+    history.replaceState(null,"","/oyun")
+    sayfaCevir(document.getElementById("root")!, document.getElementById("room-pages")!)
   }
   const create = () => enterRoom("create",roomParams("create", hostName, undefined, avatar, {duration,wheel,playerLimit,roundLimit}))
 
