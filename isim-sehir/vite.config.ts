@@ -9,7 +9,7 @@ export default defineConfig({
     transformIndexHtml(html) {
       const source = readFileSync(new URL("./legacy.html", import.meta.url), "utf8")
       const theme = source.match(/<style id="notebook-theme">[\s\S]*?<\/style>/)?.[0]
-      const peer = source.match(/<script src="[^"]+peerjs.min.js"><\/script>/)?.[0]
+      const peer = source.match(/<script src="\/room-relay-client.js"><\/script>/)?.[0]
       const game = source.split("<body>")[1]?.split("</body>")[0]
       if (!theme || !peer || !game) throw new Error("Missing notebook game markup")
       return html.replace("</head>", () => theme.replace("<style ", '<style media="not all" ') +

@@ -3,7 +3,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
 <title>İsim Şehir — Arkadaşlarla Oyna</title>
-<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="/room-relay-client.js"></script>
 
 
 <meta name="theme-color" content="#FBFAF4"><link href="https://fonts.googleapis.com/css2?family=Patrick+Hand&display=swap" rel="stylesheet"><style id="notebook-theme">
@@ -565,8 +565,8 @@ function restoreHostPhase(data){
  else if(phase==='preparing'){resetRoundVisuals();newRound(letterNow||null,true)}
  else{setActiveScreen('room');renderPlayers();renderRoomSettingsSummary();}
 }
-// Preserve PeerJS defaults so constrained networks can also use its TURN relays.
-function createPeer(id){return new Peer(id,{host:'0.peerjs.com',port:443,path:'/',secure:true,debug:2})}
+// Use the same Cloudflare origin for room signaling and data.
+function createPeer(id){return new RoomPeer(id)}
 function setConnectionUiState(level,message,showReconnect=false){
  const ns=$('netStatus'),btn=$('reconnectBtn'),banner=$('gameNetBanner'),bTxt=$('gameNetText');
  if(ns&&message)ns.textContent=message;
@@ -720,20 +720,7 @@ function connectFreshToHost(){
    }catch(e){fail()}
  };
  setConnectionUiState('warn','🟠 Odaya bağlanılıyor...',true);
- if(!window.BroadcastChannel||!crypto.randomUUID){remote();return}
- try{
- const token=crypto.randomUUID();
- localLobby=new BroadcastChannel('isim-sehir:room:'+roomId);
- localLobby.onmessage=({data})=>{
-   if(!active()||data.ready!==token)return;
-   clearTimeout(attemptTimer);
-   localLobby.close();localLobby=null;
-   hostPeer=localLink(token);
-   joined(hostPeer);
- };
- attemptTimer=setTimeout(remote,250);
- localLobby.postMessage({hello:token});
- }catch{clearTimeout(attemptTimer);remote()}
+ remote();
 }
 function scheduleHostReconnect(){
  if(leavingRoom)return;
@@ -794,7 +781,7 @@ function setupMultiplayer(join){
  if(join){connectFreshToHost();return}
  onlinePlayers[me]={name:me,host:true,avatar:myAvatar};
  renderPlayers();
- if(typeof Peer==='undefined'){if(pendingEntry){settleEntry('Bağlantı yüklenemedi. Sayfayı yenile.');return}const ns=document.getElementById('netStatus');if(ns)ns.textContent='Çevrimdışı (botlarla oynanabilir)';toast('Çok oyunculu bağlantı kütüphanesi yüklenemedi.',true);return}
+ if(typeof RoomPeer==='undefined'){if(pendingEntry){settleEntry('Bağlantı yüklenemedi. Sayfayı yenile.');return}const ns=document.getElementById('netStatus');if(ns)ns.textContent='Çevrimdışı (botlarla oynanabilir)';toast('Çok oyunculu bağlantı kütüphanesi yüklenemedi.',true);return}
  try{
   const host=peer=createPeer(roomId);
   if(pendingEntry){
@@ -812,7 +799,7 @@ function setupMultiplayer(join){
     }
     clearTimeout(hostRestoreRetryTimer);hostRestoreRetryTimer=null;
     $('roomCode').textContent=roomId;
-    try{listenForTabs()}catch(err){console.warn('Yerel sekme bağlantısı açılamadı',err)}
+    // Every player uses the same remote transport; no local-only test shortcut.
     onlinePlayers[me]={name:me,host:true,avatar:myAvatar};
     renderPlayers();
     settleEntry();

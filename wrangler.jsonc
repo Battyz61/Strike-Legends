@@ -3,6 +3,8 @@
   "name": "isim-sehir",
   "main": "./cloudflare/worker.js",
   "compatibility_date": "2026-10-01",
+  "durable_objects": {"bindings": [{"name":"ROOM_RELAY","class_name":"RoomRelay"}]},
+  "migrations": [{"tag":"relay-v1","new_sqlite_classes":["RoomRelay"]}],
   "assets": {
     "directory": "./isim-sehir/dist",
     "binding": "ASSETS",

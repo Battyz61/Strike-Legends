@@ -1,3 +1,4 @@
+export { RoomRelay } from './room-relay.js';
 const MODEL_CANDIDATES = ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'];
 
 function json(data, status = 200) {
@@ -38,6 +39,13 @@ function forceMaybe(parsed, reason) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    const match = url.pathname.match(/^\/api\/room-relay\/(\d{6})$/);
+    if (match) {
+      const origin = request.headers.get('Origin');
+      if (origin && origin !== url.origin) return new Response('Forbidden', {status:403});
+      const stub = env.ROOM_RELAY.get(env.ROOM_RELAY.idFromName(match[1]));
+      return stub.fetch(request);
+    }
 
     // Preserve the raw query, including repeated keys and encoded invite values.
     if (url.pathname === '/legacy' || url.pathname === '/legacy/') {
