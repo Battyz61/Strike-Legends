@@ -97,6 +97,35 @@ button,input,select,textarea{font:inherit;color:inherit;min-width:0}button{curso
 #reactionBar .react-btn:active{transform:scale(.94)}
 .ink-reaction{display:block;width:23px;height:23px;flex:none;stroke:var(--ink);pointer-events:none}
 .reaction-emoji .ink-reaction{width:32px;height:32px}
+/* Quality pass: compact teacher-style voting and clear tap targets. */
+.vote-header{padding:14px 18px}.vote-header .vote-title{font-size:27px;margin:6px 0 2px}
+.vote-discussion-note{display:none}.vote-header .vote-help{font-size:16px}
+.vote-player{grid-template-columns:40px minmax(0,1fr) auto;gap:5px 10px;padding:10px 0}
+.vote-player:not(.empty-answer) .vote-info{align-self:center}
+.vote-player .vote-value{font-size:25px;line-height:1.12}
+.vote-player .vote-actions{gap:6px}.vote-player .vote-circle{min-width:48px;width:48px;min-height:48px;height:48px;display:flex;align-items:center;justify-content:center;gap:4px;font-size:21px}
+.vote-count{font-size:17px;line-height:1}
+.vote-player .vote-voters{grid-column:2/-1;grid-row:2;display:flex;gap:4px;margin:0}
+.vote-player .player-vote{display:inline-flex!important;width:auto;height:auto;max-width:100%;min-height:24px;gap:3px;padding:2px 5px;border-radius:4px;background:#fff;font-size:14px;line-height:1.1;color:var(--muted);overflow-wrap:anywhere}
+.vote-player .player-vote.yes{background:#e8f5ee;color:var(--good);border-color:var(--good)}
+.vote-player .player-vote.no{background:#fff0ed;color:var(--red);border-color:var(--red)}
+.vote-player .player-vote.pending{background:#f5f7fc;color:var(--muted)}
+.vote-player:not([data-vote]) .vote-voters{display:none}
+.vote-player .vote-note.vote-reveal-hint{grid-column:2/-1;grid-row:2;margin:0;font-size:15px}
+.vote-player[data-vote] .vote-reveal-hint{display:none}
+.vote-player .ai-info{grid-column:2/-1;grid-row:3}
+.vote-player .ai-info-btn{min-height:36px;font-size:15px}
+.vote-player[data-owner="me"]{background:#f5f7fc;margin-inline:-6px;padding-inline:6px;border-radius:4px}
+#game.voting-phase #finishBtn{position:sticky;bottom:calc(10px + env(safe-area-inset-bottom,0px));z-index:28;box-shadow:2px 2px 0 #9aa8cb,0 0 0 5px var(--paper)}
+#game.voting-phase .vote-player{scroll-margin-bottom:80px}
+.vote-circle:disabled.selected{opacity:1}
+@media(max-width:700px){
+ .vote-player{grid-template-columns:34px minmax(0,1fr) auto;gap:5px 7px}
+ .vote-player .vote-value{font-size:23px}.vote-player .vote-actions{gap:4px}
+ .vote-player .vote-voters,.vote-player .vote-reveal-hint,.vote-player .ai-info{grid-column:1/-1}
+ .vote-header{padding:12px}.vote-header .vote-title{font-size:25px}
+}
+@media(max-width:340px){.vote-player{grid-template-columns:minmax(0,1fr) auto}.vote-player .vote-info{grid-column:1}.vote-player .vote-actions{grid-column:2}}
 /* The React home owns entry. Keep the bridge controls available off screen. */
 .hero.main-menu,#lobby,.quick-info{display:none!important}
 </style>
@@ -1279,7 +1308,7 @@ function updateSubmissionStatus(){
  const done=names.filter(n=>submittedPlayers[n]===true).length;
  const total=Math.max(1,names.length);
  const status=$('status');
- if(status&&(roundState?.phase==='waiting-players'||submittedPlayers[me]===true))status.textContent='📨 Cevaplar bekleniyor: '+done+'/'+total+' oyuncu gönderdi';
+ if(status&&(roundState?.phase==='waiting-players'||(roundState?.phase==='round'&&submittedPlayers[me]===true)))status.textContent='📨 Cevaplar bekleniyor: '+done+'/'+total+' oyuncu gönderdi';
  if(typeof renderLiveProgress==='function')renderLiveProgress();
  // Only the host transitions to voting while round is active/waiting.
  if(isHost&&(roundState?.phase==='round'||roundState?.phase==='waiting-players')&&allPlayersSubmitted())openVotingForEveryone();
@@ -1857,6 +1886,7 @@ function localAnswerOwner(canonical){
  return 'human:'+canonical;
 }
 function vote(btn,correct){
+ if(roundState?.phase!=='voting'||votingDone[me])return;
  const row=btn.closest('.vote-player');if(!row)return;
  
  const wasVoted=!!row.dataset.vote;
@@ -1869,6 +1899,7 @@ function vote(btn,correct){
  localVotes[row.dataset.answer+'|'+cat]=correct?'yes':'no';
  netVotes[me+'|'+row.dataset.answer+'|'+cat]=correct?'yes':'no';
  if(!wasVoted)votedCount++;
+ updateVotePresentation(row);
  if(isHost)persistHostSession();else persistGuestSession();
  updateVoteSummary();
  if(!isHost){
@@ -1888,6 +1919,7 @@ function registerNetworkVote(voter,answer,cat,correct,owner=null){
  if(row){
    const square=[...row.querySelectorAll('.remote-vote')].find(x=>x.dataset.voter===voter);
    if(square){square.classList.remove('pending','yes','no');square.classList.add(correct?'yes':'no');square.style.display='inline-flex'}
+   updateVotePresentation(row);
  }
  if(isHost)broadcast({type:'voteUpdate',round,voter,answer,cat,correct,owner});
  if(voter===me)updateVoteSummary();
@@ -2066,14 +2098,14 @@ function voteRow(owner,x,empty=false){
  if(isEmptyAnswer){
    return '<div class="vote-player empty-answer" data-owner="'+esc(owner)+'" data-answer="'+esc(answerOwner)+'"><div class="vote-info"><div class="vote-name" title="'+esc(answerOwner)+'">'+esc(answerOwner)+'</div><div class="vote-note">Cevap yok · 0 puan</div></div></div>';
  }
- const voterButtons='<button type="button" class="vote-circle no" data-vote-action="no" aria-label="'+(isMine?'Kendi cevabını yanlış olarak oyla':'Yanlış oyla')+'">✕</button><button type="button" class="vote-circle yes" data-vote-action="yes" aria-label="'+(isMine?'Kendi cevabını doğru olarak oyla':'Doğru oyla')+'">✓</button>';
+ const voterButtons=['no','yes'].map(v=>'<button type="button" class="vote-circle '+v+'" data-vote-action="'+v+'" aria-pressed="false" aria-label="'+esc(answerOwner+' · '+(v==='yes'?'Kabul':'Ret'))+'"><span aria-hidden="true">'+(v==='yes'?'✓':'✕')+'</span><span class="vote-count" hidden aria-hidden="true"></span></button>').join('');
  let botVotes='';
  bots.forEach((b,bi)=>{if(owner==='bot'+bi)return;const val=remoteVotes['Bot '+(bi+1)+'|'+answerOwner+'|'+x.cat];botVotes+='<span class="player-vote bot-vote '+(val?'':'pending')+'" data-voter="Bot '+(bi+1)+'" style="'+(val?'display:inline-flex':'')+'"></span>'});
  let humanVotes='';
  Object.keys(onlinePlayers).filter(n=>n!==me).forEach(n=>{const val=remoteVotes[n+'|'+owner+'|'+x.cat]||remoteVotes[n+'|'+answerOwner+'|'+x.cat];humanVotes+='<span class="player-vote remote-vote '+(val?'':'pending')+'" data-voter="'+esc(n)+'" style="'+(val?'display:inline-flex':'')+'"></span>'});
  const ownBadge=isMine?'<span class="own-answer-label">Sen</span>':'';
  const aiBlock='<div class="ai-info"><button type="button" class="ai-info-btn" data-ai-category="'+encodeURIComponent(x.cat)+'" data-ai-answer="'+encodeURIComponent(cleanVal)+'" data-ai-letter="'+encodeURIComponent(letterNow)+'" onclick="toggleAiInfo(this)">✦ AI Bilgisi</button><div class="ai-info-panel"><div class="ai-info-head"><span>✨ Cevap hakkında</span><span class="ai-info-tag">YARDIMCI HAKEM</span></div></div></div>';
- return '<div class="vote-player" data-owner="'+esc(owner)+'" data-answer="'+esc(answerOwner)+'"><div class="avatar '+(owner.startsWith('bot')?'bot':'')+'">'+avatarSvg(ownerAvatar,true)+'</div><div class="vote-info"><div class="vote-name-row"><div class="vote-name">'+esc(answerOwner)+'</div>'+ownBadge+'</div><div class="vote-value">'+esc(displayVal)+'</div><div class="vote-note">Oylar</div><div class="vote-voters">'+botVotes+humanVotes+'<span class="player-vote my-vote pending"></span></div></div>'+aiBlock+'<div class="vote-actions">'+voterButtons+'</div></div>';
+ return '<div class="vote-player" data-owner="'+esc(owner)+'" data-answer="'+esc(answerOwner)+'"><div class="avatar '+(owner.startsWith('bot')?'bot':'')+'">'+avatarSvg(ownerAvatar,true)+'</div><div class="vote-info"><div class="vote-name-row"><div class="vote-name">'+esc(answerOwner)+'</div>'+ownBadge+'</div><div class="vote-value">'+esc(displayVal)+'</div></div><div class="vote-note vote-reveal-hint">Oy ver, diğer oyları gör.</div><div class="vote-voters" aria-label="Oy verenler">'+botVotes+humanVotes+'<span class="player-vote my-vote pending" data-voter="Sen"></span></div>'+aiBlock+'<div class="vote-actions">'+voterButtons+'</div></div>';
 }
 function showVoting(sync=null){
  cancelRoundTransition();clearResultDock();
@@ -2099,7 +2131,7 @@ function showVoting(sync=null){
     '<div class="vote-letter-badge">HARF <span>'+esc(letterNow)+'</span></div>' +
     '<h2 class="vote-title">Cevapları değerlendir</h2>' +
     '<p class="vote-help">Her cevap için doğru veya yanlış seç. Süre sınırı yok.</p>' +
-    '<div class="vote-discussion-note">💬 Tartışma modu · Acele etmeden karar ver</div>' +
+    '<div class="vote-discussion-note">Tartışma modu · Acele etmeden karar ver</div>' +
   '</header>' +
   '<div class="vote-grid">';
  cats.forEach(cat=>{
@@ -2159,7 +2191,7 @@ function showVoting(sync=null){
      }
    }
  });
- revealBotVotes();updateVoteSummary();if(bots.length){setTimeout(()=>{const b=bots[Math.floor(Math.random()*bots.length)];const em=['🤖','🔥','👀','👑','⚡'];showFloatingReaction(em[Math.floor(Math.random()*em.length)],b.name);},1200+Math.random()*1500);}
+ revealBotVotes();$('answers').querySelectorAll('.vote-player:not(.empty-answer)').forEach(updateVotePresentation);updateVoteSummary();if(bots.length){setTimeout(()=>{const b=bots[Math.floor(Math.random()*bots.length)];const em=['🤖','🔥','👀','👑','⚡'];showFloatingReaction(em[Math.floor(Math.random()*em.length)],b.name);},1200+Math.random()*1500);}
  if(votingDone[me]){
    $('finishBtn').disabled=true;$('finishBtn').classList.add('votes-complete');$('finishBtn').textContent='✓ Oylarım Tamamlandı';
    $('status').textContent='Oyların tamamlandı. Sonuçlar bekleniyor...';
@@ -2183,6 +2215,28 @@ function revealBotVotes(){
  const botTotal=bots.length;
  const status=$('status');
  if(status&&botTotal)status.textContent='🤖 '+botTotal+' bot oyunu otomatik kullandı. Şimdi sen oyla.';
+}
+function updateVotePresentation(row){
+ const voted=!!row.dataset.vote;
+ const boxes=[...row.querySelectorAll('.player-vote')];
+ const counts={yes:0,no:0};
+ boxes.forEach(box=>{
+   const name=box.dataset.voter||'Sen';
+   const state=box.classList.contains('yes')?'yes':box.classList.contains('no')?'no':'pending';
+   if(state!=='pending')counts[state]++;
+   const label=state==='yes'?'Kabul':state==='no'?'Ret':'Henüz oy vermedi';
+   box.textContent=(state==='yes'?'✓ ':state==='no'?'✕ ':'· ')+name;
+   box.title=name+': '+label;
+   box.setAttribute('aria-label',box.title);
+ });
+ row.querySelectorAll('[data-vote-action]').forEach(btn=>{
+   const action=btn.dataset.voteAction;
+   const count=btn.querySelector('.vote-count');
+   if(count){count.hidden=!voted;count.textContent=String(counts[action]||0)}
+   btn.setAttribute('aria-pressed',String(row.dataset.vote===action));
+   btn.setAttribute('aria-label',(row.dataset.answer||'Cevap')+' · '+(action==='yes'?'Kabul':'Ret')+(voted?' · '+counts[action]+' oy':''));
+   btn.disabled=!!votingDone[me];
+ });
 }
 function updateVoteSummary(){
  const actionPlayers=$('answers')?[...$('answers').querySelectorAll('.vote-player')].filter(r=>r.querySelector('[data-vote-action]')):[];
@@ -2347,6 +2401,7 @@ function completeVoting(){
    return;
  }
  votingDone[me]=true;
+ myRows.forEach(updateVotePresentation);
  if(isHost)persistHostSession();else persistGuestSession();
  $('finishBtn').disabled=true;
  $('finishBtn').classList.remove('submitted','waiting');
