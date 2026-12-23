@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { ArrowRight, Gamepad2, Users, Copy, Check, X } from "lucide-react"
 
 declare global { interface Window { SESLER?: { hata: () => void; sync: () => void } } }
@@ -21,6 +21,15 @@ function goToGame(mode: "create" | "join", name: string, code?: string, avatarIn
 }
 
 export default function App() {
+  const [exitNotice, setExitNotice] = useState(() => {
+    try { return sessionStorage.getItem("isimSehirExitNotice") || "" } catch { return "" }
+  })
+  useEffect(() => {
+    if (!exitNotice) return
+    try { sessionStorage.removeItem("isimSehirExitNotice") } catch {}
+    const timer = window.setTimeout(() => setExitNotice(""), 5000)
+    return () => window.clearTimeout(timer)
+  }, [exitNotice])
   const [recentName] = useState(() => {
     try { return (localStorage.getItem("isimSehirName") || "").slice(0, 18) } catch { return "" }
   })
@@ -82,7 +91,7 @@ export default function App() {
       <header className="notebook-heading">
         <h1>İsim Şehir</h1>
         <button type="button" className="recent-name" data-sound-toggle ref={el=>{if(el)window.SESLER?.sync()}} aria-label="Sesi Kapat">🔊</button>
-        <p>Kelime bul, puan topla, arkadaşlarınla yarış.</p>
+        <p role="status">{exitNotice || "Kelime bul, puan topla, arkadaşlarınla yarış."}</p>
         <div className="letter-tiles" aria-hidden="true"><span>A</span><span>K</span><span>?</span></div>
       </header>
       <nav className="notebook-tabs" aria-label="Oda işlemleri">
