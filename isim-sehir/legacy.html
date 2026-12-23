@@ -624,12 +624,14 @@ function connectFreshToHost(){
  const active=()=>id===attemptId&&!isHost&&!!roomId&&!roomRejected;
  const fail=()=>{
    if(!active())return;
-   if(pendingEntry){
+   // Retry one stalled upgrade, never an explicit refusal or an admitted socket.
+   if(pendingEntry&&(hostPeer?.open||reconnectAttempts>=2)){
      settleEntry('Odaya bağlantı kurulamadı. Ağını kontrol edip tekrar dene.');
      return;
    }
    cancelAttempt();
    const old=peer;
+   connections=connections.filter(c=>c!==hostPeer);
    peer=null;hostPeer=null;
    try{old?.destroy()}catch(e){}
    if(reconnectAttempts>=reconnectLimit()){
@@ -648,7 +650,7 @@ function connectFreshToHost(){
  };
  const remote=()=>{
    if(!active())return;
-   attemptTimer=setTimeout(fail,12000);
+   attemptTimer=setTimeout(fail,pendingEntry&&reconnectAttempts===1?9000:14000);
    try{
      const p=peer=createPeer('p'+Math.random().toString(36).slice(2,11));
      p.on('open',()=>{
@@ -745,7 +747,7 @@ function setupMultiplayer(join){
   if(pendingEntry){
     const entry=pendingEntry;
     entry.attempts++;
-    if(entry.attempts<3)entry.retry=setTimeout(()=>retryNewRoom(host,0),entry.attempts===1?5000:6500);
+    if(entry.attempts<3)entry.retry=setTimeout(()=>retryNewRoom(host,0),entry.attempts===1?10000:8000);
   }
   peer.on('open',id=>{
     if(leavingRoom||peer!==host)return;
@@ -2655,7 +2657,7 @@ function showRoundTransition(done){
   if($('room-pages')){
     window.prepareRoom=params=>new Promise((resolve,reject)=>{
       if(pendingEntry){reject(new Error('Oda hazırlanıyor...'));return}
-      pendingEntry={resolve,reject,attempts:0,retry:null,timer:setTimeout(()=>settleEntry('Bağlantı zaman aşımına uğradı. Tekrar dene.'),params.get('mode')==='join'?15000:20000)};
+      pendingEntry={resolve,reject,attempts:0,retry:null,timer:setTimeout(()=>settleEntry('Bağlantı zaman aşımına uğradı. Tekrar dene.'),params.get('mode')==='join'?25000:26000)};
       bootReactLobbyBridge(params);
     });
     return;

@@ -1,0 +1,148 @@
+// Run against an isolated preview with Playwright installed:
+// node tests/rooms-e2e.cjs http://127.0.0.1:8790/
+const { chromium } = require("playwright"),
+  assert = require("node:assert/strict");
+(async () => {
+  const base = new URL("/", process.argv[2] || "http://127.0.0.1:8790/").href;
+  const { hostname } = new URL(base);
+  if (
+    !["127.0.0.1", "localhost"].includes(hostname) &&
+    !hostname.startsWith("isim-sehir-ws-preview.")
+  )
+    throw new Error("Use an isolated preview");
+  const browser = await chromium.launch({
+    headless: true,
+    executablePath: process.env.CHROMIUM_PATH,
+  });
+  const errors = [];
+  async function page(n, width) {
+    const ctx = await browser.newContext({
+      viewport: { width, height: 844 },
+      reducedMotion: "reduce",
+      isMobile: width < 500,
+      hasTouch: width < 500,
+    });
+    const t = await ctx.newPage();
+    t.setDefaultTimeout(45000);
+    await t.route(/^https:\/\/fonts\./, (r) => r.abort());
+    t.on("pageerror", (e) => {
+      console.log("ERROR", n, e.message);
+      errors.push(e.message);
+    });
+    t.on("websocket", (w) => {
+      console.log(Date.now(), n, "WS", w.url().split("?")[0]);
+      w.on("socketerror", (e) =>
+        console.log("socketerror", String(e).slice(0, 80)),
+      );
+    });
+    await t.goto(base, { waitUntil: "domcontentloaded" });
+    return t;
+  }
+  const [h, g] = await Promise.all([page("host", 393), page("guest", 1200)]),
+    all = [h, g];
+  const both = (fn) => Promise.all(all.map(fn));
+  async function enter(t) {
+    await t.waitForURL("**/oyun");
+    await t.waitForSelector("#room:visible");
+    await t.waitForSelector("#room-pages:not([inert])");
+  }
+  async function joined() {
+    await both((t) =>
+      t.waitForFunction(
+        () =>
+          Object.keys(onlinePlayers).length === 2 &&
+          peer?.socket?.readyState === 1 &&
+          (isHost
+            ? peer.open && onlinePlayers.GuestTest?.conn?.open
+            : hostPeer?.admitted),
+      ),
+    );
+  }
+  async function leave(t) {
+    await t.click('#room [onclick="openGameMenu()"]');
+    await t.click("#gameMenu .danger-btn");
+    await t.waitForURL(base);
+    await t.waitForSelector("#notebook-host");
+  }
+  try {
+    await h.fill("#notebook-host", "HostTest");
+    await h.locator(".notebook-settings select").nth(1).selectOption("off");
+    await h.click(".paper-button.primary");
+    await enter(h);
+    const code = await h.innerText("#roomCode");
+    assert.equal(await h.evaluate(() => peer.id), code);
+    async function join() {
+      await g.fill("#notebook-code", code);
+      await g.fill("#notebook-guest", "GuestTest");
+      await g.click(".join-column .paper-button");
+      await enter(g);
+      await joined();
+    }
+    await g.fill("#notebook-code", code === "999999" ? "888888" : "999999");
+    await g.click(".join-column .paper-button");
+    await g.waitForSelector("[role=alert]");
+    assert.ok(await g.isEnabled(".join-column .paper-button"));
+    console.log("PASS bad code", await g.innerText("[role=alert]"));
+    await join();
+    console.log("PASS joined");
+    await leave(g);
+    await h.waitForFunction(() => !onlinePlayers.GuestTest);
+    await join();
+    console.log("PASS leave/rejoin");
+    async function drop(t) {
+      await t.evaluate(() => {
+        window.oldSocket = peer.socket;
+        peer.socket.close(4001, "Test");
+      });
+      await t.waitForFunction(
+        () =>
+          peer?.socket !== window.oldSocket && peer?.socket?.readyState === 1,
+      );
+      await joined();
+      await t.waitForTimeout(500);
+    }
+    await drop(g);
+    console.log("PASS guest socket restart");
+    await drop(h);
+    console.log("PASS host socket restart");
+    await h.click("#startBtn");
+    await both((t) => t.waitForSelector("#answers input:visible"));
+    const letters = await both((t) => t.innerText("#letter"));
+    assert.equal(letters[0], letters[1]);
+    console.log("PASS round", letters);
+    await both((t, i) =>
+      t
+        .locator("#answers input")
+        .first()
+        .fill(letters[0] + (i ? "a" : "b")),
+    );
+    await drop(g);
+    await g.waitForSelector("#answers input:visible");
+    assert.equal(
+      await g.locator("#answers input").first().inputValue(),
+      letters[0] + "a",
+    );
+    console.log("PASS round resume");
+    await both((t) => t.click("#finishBtn"));
+    await both((t) => t.waitForSelector(".vote-player:visible"));
+    console.log("PASS vote screen");
+    await both(async (t) => {
+      let yes = t.locator("[data-vote-action=yes]:visible");
+      assert.ok(await yes.count());
+      for (const el of await yes.all()) await el.click();
+    });
+    await both((t) => t.click("#finishBtn"));
+    await both((t) => t.waitForSelector(".result-hero:visible"));
+    let scores = await both((t) => t.evaluate(() => netScores));
+    assert.deepEqual(scores[0], scores[1]);
+    assert.ok(scores[0].HostTest > 0 && scores[0].GuestTest > 0);
+    console.log("PASS synced results", scores);
+    assert.deepEqual(errors, []);
+  } catch (e) {
+    for (const t of all)
+      console.log((await t.locator("body").innerText()).slice(0, 260));
+    throw e;
+  } finally {
+    await browser.close();
+  }
+})();
