@@ -2589,13 +2589,25 @@ function showRoundTransition(done){
  const room=document.getElementById('room'), footer=room.querySelector('.room-start');
  const viewport=window.visualViewport;
  let frame=0;
+ // Safari can retain the keyboard pan after dismissal, even after a resize.
+ // With no active editor let CSS size the game from the dynamic viewport.
+ function viewportBox(){
+   const layout=document.documentElement.clientHeight||innerHeight;
+   const height=viewport?.height||layout;
+   const gap=Math.max(0,layout-height);
+   const editing=game.classList.contains('compact-round')&&
+     document.activeElement?.matches('#answers input:enabled');
+   const keyboard=editing&&gap>0;
+   const top=keyboard?Math.min(gap,Math.max(0,viewport?.offsetTop||0)):0;
+   return {top,height:keyboard?height:layout,inset:keyboard?gap-top:0,keyboard};
+ }
  function keepFieldVisible(){
    frame=0;
    const active=document.activeElement;
    if(!game.classList.contains('compact-round')||!answers.contains(active)||active.tagName!=='INPUT')return;
    const scroller=mobileGameScroller(), bounds=scroller?.getBoundingClientRect();
-   const top=Math.max(0,viewport?.offsetTop||0);
-   const bottom=Math.min(top+(viewport?.height||innerHeight),bounds?.bottom??Infinity);
+   const {top,height}=viewportBox();
+   const bottom=Math.min(top+height,bounds?.bottom??Infinity);
    const field=active.getBoundingClientRect(), strip=hud.getBoundingClientRect();
    const upper=Math.max(top,strip.bottom)+8, lower=bottom-12;
    if(lower<=upper)return;
@@ -2604,11 +2616,11 @@ function showRoundTransition(done){
  }
  function scheduleFocus(){if(!frame)frame=requestAnimationFrame(keepFieldVisible);}
  function updateViewport(){
-   const top=Math.max(0,viewport?.offsetTop||0);
-   const inset=mobileGameScroller()?0:Math.max(0,document.documentElement.clientHeight-(viewport?.height||innerHeight)-top);
-   game.style.setProperty('--game-viewport-height',Math.max(1,viewport?.height||innerHeight)+'px');
+   const {top,height,inset,keyboard}=viewportBox();
+   if(keyboard)game.style.setProperty('--game-viewport-height',height+'px');
+   else game.style.removeProperty('--game-viewport-height');
    game.style.setProperty('--visual-top',top+'px');
-   game.style.setProperty('--keyboard-inset',inset+'px');
+   game.style.setProperty('--keyboard-inset',(mobileGameScroller()?0:inset)+'px');
  }
  function syncTurn(){
    const chosen=letter.textContent.trim();
@@ -2645,7 +2657,15 @@ function showRoundTransition(done){
  function refreshKeyboardLayout(){
    updateViewport();scheduleFocus();
    clearTimeout(settleTimer);
-   settleTimer=setTimeout(()=>{updateViewport();scheduleFocus()},350);
+   settleTimer=setTimeout(()=>{
+     updateViewport();
+     // Reset only the outer page after Safari pans. Keep the answer list in place.
+     if(mobileGameScroller()&&!answers.contains(document.activeElement)&&
+        (viewport?.scale||1)===1&&(window.scrollY||viewport?.offsetTop)){
+       window.scrollTo(0,0);
+     }
+     scheduleFocus();
+   },350);
  }
  answers.addEventListener('focusin',refreshKeyboardLayout);
  answers.addEventListener('focusout',refreshKeyboardLayout);
