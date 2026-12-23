@@ -15,7 +15,7 @@ async function expectPreview(){
 }
 (async()=>{
  await expectPreview();
- const browser=await chromium.launch({headless:true});
+ const browser=await chromium.launch({headless:true,channel:'chrome'});
  const errors=[],pages=[];
  try{
   const specs=[{name:'Kalite Host',width:1366},{name:'UzunOyuncuAdı320',width:320},{name:'Kalite390',width:390},{name:'Kalite430',width:430}];
