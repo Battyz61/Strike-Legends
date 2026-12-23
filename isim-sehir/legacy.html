@@ -89,6 +89,14 @@ button,input,select,textarea{font:inherit;color:inherit;min-width:0}button{curso
  #game.results-phase:not(.final-phase) .result-actions{position:static;inset:auto;margin:0;width:100%;transform:none}
  #game.results-phase:not(.final-phase) .result-panel{padding-bottom:0}
 }
+
+#game.voting-phase :is(.vote-summary,.scorebar){display:none!important}
+#reactionBar :is(.react-btn,.quick-chat-item){border:2px solid var(--ink);display:flex;align-items:center;gap:6px}
+#reactionBar .react-btn{padding:4px;justify-content:center;flex:0 0 36px;transform:rotate(-2deg)}
+#reactionBar .react-btn:nth-child(even){transform:rotate(2deg)}
+#reactionBar .react-btn:active{transform:scale(.94)}
+.ink-reaction{display:block;width:23px;height:23px;flex:none;stroke:var(--ink);pointer-events:none}
+.reaction-emoji .ink-reaction{width:32px;height:32px}
 </style>
 <script src="/isim-sehir-sesler.js"></script>
 </head>
@@ -1276,7 +1284,7 @@ function renderPlayers(){
  const limit=Number($('playerLimit')?.value||4);
  const playerHtml=online.map(n=>{
    const kickBtn=(isHost&&n!==me)?'<button type="button" class="player-remove-btn" data-kick-player="'+esc(n)+'" title="Odadan çıkar" aria-label="'+esc(n)+' oyuncusunu çıkar">×</button>':'';
-   const roleTag=(n===me&&isHost)?' <small style="color:#8fc9ff">HOST</small>':(n===me?' <small style="color:#a78bfa">SEN</small>':'');
+   const roleTag=(n===me&&isHost)?' <small style="color:#8fc9ff">HOST</small>':(n===me?' <small style="color:#1C2F6B">SEN</small>':'');
    return '<span class="player '+(n===me&&isHost?'host':'')+'">'+avatarSvg(avatarIdFor(n),true)+'<span>'+esc(n)+roleTag+'</span>'+kickBtn+'</span>';
  }).join('');
  const botHtml=bots.map((b,i)=>{
@@ -1921,7 +1929,7 @@ function showVoting(sync=null){
   html+='</div></div>';
  });
  html+='</div>' +
-  '<div class="vote-summary"><span style="display:inline-flex;align-items:center;gap:7px"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#a78bfa" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 11 3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>Senin değerlendirmen</span><b id="voteCount">0 / 0</b></div>' +
+  '<div class="vote-summary"><span style="display:inline-flex;align-items:center;gap:7px"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#1C2F6B" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 11 3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>Senin değerlendirmen</span><b id="voteCount">0 / 0</b></div>' +
  '</div>';
  $('answers').innerHTML=html;$('answers').classList.remove('hidden-answers');$('finishBtn').classList.remove('submitted','waiting','votes-complete','votes-waiting');$('finishBtn').disabled=false;$('finishBtn').onclick=completeVoting;$('status').textContent='Cevapları değerlendir ve oylarını tamamla.';
  // Rehydrate votes after a reconnect so a player does not lose their progress.
@@ -1994,7 +2002,7 @@ function updateVoteSummary(){
  const btn=$('finishBtn');
  if(btn&&!btn.classList.contains('hidden')&&!votingDone[me]){
    btn.classList.remove('votes-complete','votes-waiting');
-   btn.textContent='🗳️ Oyları Tamamla · '+localDone+'/'+localRequired;
+   btn.textContent='Oyları Tamamla · '+localDone+'/'+localRequired;
  }
  const status=$('status');
  if(status){
@@ -2405,6 +2413,34 @@ document.addEventListener('DOMContentLoaded',()=>{setInterval(updateReactionBar,
 function updateMuteButtonUI(){window.SESLER?.sync()}
 function playUiSound(kind){window.SESLER?.[kind]?.()}
 
+const reactionPaths = new Map([
+ ['🔥','M12 2Q14 8 8 11L7 7Q-2 20 12 22Q26 20 16 6L16 11Q15 5 12 2ZM11 21Q8 19 13 14Q17 20 13 22'],
+ ['😂','M3 12C2 0 22-1 21 12M5 18Q12 26 19 18M6 10L9 8L10 10M14 10L16 8L18 10M7 13Q12 14 17 13Q12 23 7 13ZM4 12Q-1 17 5 16ZM20 12Q25 17 19 16Z'],
+ ['💀','M8 21L7 17C-2 15 1 2 12 2S25 15 17 17L16 21ZM7 10a2 2 0 1 0 4 0a2 2 0 1 0-4 0M14 10a2 2 0 1 0 4 0a2 2 0 1 0-4 0M11 16l1-2 1 2M10 19v2M14 19v2'],
+ ['👑','M2 6L8 11L12 3L16 11L22 6L19 19Q12 20 5 19ZM5 16L19 15'],
+ ['🤡','M5 8Q12-2 19 8C28 5 21 18 19 15Q12 27 5 15C-1 18 0 5 5 8ZM8 9l1-1M15 8l1 1M10 12a2 2 0 1 0 4 0a2 2 0 1 0-4 0M8 15Q12 20 16 15'],
+ ['🎯','M13 3C0 1-2 21 11 21Q23 21 20 11M12 7C5 6 4 17 11 17Q17 17 16 12M11 12L21 2M16 7V4L19 2V5H22L19 8Z'],
+ ['💬','M6 17Q-4 5 11 3C24 1 26 19 11 18L5 22ZM7 10h1m4 0h1m4 0h1'],
+ ['🤥','M19 10C19-1 1 0 2 12Q4 26 18 17M7 9h1M14 9h1M11 12L23 13L11 15M8 18l4-1'],
+ ['🤖','M3 7L21 6L20 20L4 21ZM12 6V2h2M8 11v2M16 11v2M9 17h6'],
+ ['🙏','M2 18L7 14L10 4Q12 1 12 6V16L6 22ZM12 6Q13 1 15 5L17 14L22 18L18 22L12 16M6 15l4 3M18 15l-4 3'],
+ ['⏳','M5 3L19 2Q19 9 13 12Q19 16 19 21L5 22Q5 16 11 12Q5 8 5 3ZM8 7h8M9 19l3-3 3 3'],
+ ['🤯','M3 13Q4 23 13 22Q21 21 21 13M6 10Q0 4 7 5Q8 0 12 4Q18 0 18 5Q24 7 18 10M9 10l-1-2M15 10l1-2M8 14h1M15 14h1M10 18q2-4 4 0Z'],
+ ['👀','M2 12C2 1 11 1 11 12S2 23 2 12ZM13 12C13 1 22 1 22 12S13 23 13 12ZM5 12v3M16 12v3'],
+ ['⚡','M14 2L4 14L11 13L9 22L21 9L13 10Z'],
+ ['⏩','M2 5L12 12L3 19ZM12 5L22 12L13 19Z'],
+ ['🔄','M3 10Q7-3 20 8L20 3M20 8H15M21 14Q17 27 4 16V21M4 16H9'],
+ ['🛑','M8 2H16L22 8V16L16 22H8L2 16V8ZM7 12H17']
+]);
+function reactionIcon(id){
+ const d=reactionPaths.get(id)||reactionPaths.get('💬');
+ return '<svg class="ink-reaction" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+d+'"/></svg>';
+}
+document.querySelectorAll('#reactionBar button').forEach(button=>{
+ const [id,...label]=button.textContent.trim().split(' ');
+ button.innerHTML=reactionIcon(id);
+ if(label.length)button.append(label.join(' '));
+});
 function triggerReaction(emoji, text=''){
  showFloatingReaction(emoji, me, text);
  const payload = {type:'reaction', emoji, sender: me, text};
@@ -2426,7 +2462,7 @@ function showFloatingReaction(emoji, sender, text=''){
  if(!container) return;
  const el = document.createElement('div');
  el.className = 'floating-reaction';
- const safeEmoji = esc(String(emoji || '🔥').slice(0, 8));
+ const safeEmoji = reactionIcon(emoji);
  const senderName = esc(String(sender || 'Oyuncu').slice(0, 16));
  const safeText = text ? esc(String(text).slice(0, 32)) : '';
  
