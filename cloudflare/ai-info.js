@@ -7,7 +7,8 @@ const MEMORY_CACHE_MAX_ENTRIES = 500;
 const EDGE_CACHE_TTL_SECONDS = 86400;
 const EDGE_UNCERTAIN_TTL_SECONDS = 21600;
 const GEMINI_ATTEMPT_TIMEOUT_MS = 5500;
-const RETRY_DELAYS_MS = [0, 350];
+// A single bounded attempt per model keeps both attempts below the 14s client timeout.
+const RETRY_DELAYS_MS = [0];
 const MODEL_429_COOLDOWN_MS = 45 * 1000;
 const MODEL_404_COOLDOWN_MS = 10 * 60 * 1000;
 const IP_RATE_WINDOW_MS = 60 * 1000;
@@ -958,9 +959,13 @@ export function postProcessAiResult(rawParsed, cleanCategory, cleanAnswer, clean
   }
 
   // 10. Contradiction check between bilgi and gerekce
-  const contradiction =
-    /bir (isim|şehir|il|hayvan|bitki|ülke|meslek|renk|tatlı|futbolcu|sanatçı) (değil|değildir)/i.test(evidenceLower) &&
-    /bir (isim|şehir|il|hayvan|bitki|ülke|meslek|renk|tatlı|futbolcu|sanatçı)(dir|dır|tir|tır|türüdür|adıdır|\b)/i.test(evidenceLower);
+  // Only explicit positive and negative assertions for the SAME type conflict.
+  // A negative phrase contains "bir hayvan", but is not a positive assertion.
+  const negativeTypes = new Set(Array.from(evidenceLower.matchAll(
+    /(?:^|[^\p{L}])bir (isim|şehir|il|hayvan|bitki|ülke|meslek|renk|tatlı|futbolcu|sanatçı) değil(?:dir)?(?=$|[^\p{L}])/gu), m => m[1]));
+  const positiveTypes = Array.from(evidenceLower.matchAll(
+    /(?:^|[^\p{L}])bir (isim|şehir|il|hayvan|bitki|ülke|meslek|renk|tatlı|futbolcu|sanatçı)(?:dır|dir|dur|dür|tır|tir|tur|tür| (?:türüdür|adıdır))(?=$|[^\p{L}])/gu), m => m[1]);
+  const contradiction = positiveTypes.some(type => negativeTypes.has(type));
 
   if (contradiction) {
     forceMaybe(
@@ -1108,7 +1113,13 @@ async function fetchWithTimeout(fetchImpl, url, init, timeoutMs) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    return await fetchImpl(url, { ...init, signal: controller.signal });
+    const response = await fetchImpl(url, { ...init, signal: controller.signal });
+    // Keep the timeout active during body consumption, not only until headers arrive.
+    const data = await response.json().catch(error => {
+      if (controller.signal.aborted || error?.name === 'AbortError') throw error;
+      return {};
+    });
+    return { response, data };
   } finally {
     clearTimeout(timer);
   }
@@ -1166,7 +1177,7 @@ async function callGeminiWithFallback({
       }
 
       try {
-        response = await fetchWithTimeout(
+        ({ response, data } = await fetchWithTimeout(
           fetchImpl,
           `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,
           {
@@ -1175,7 +1186,7 @@ async function callGeminiWithFallback({
             body: bodyJson
           },
           attemptTimeoutMs
-        );
+        ));
       } catch (err) {
         if (err?.name === 'AbortError') {
           timedOut = true;
@@ -1188,7 +1199,6 @@ async function callGeminiWithFallback({
         continue;
       }
 
-      data = await response.json().catch(() => ({}));
       if (response.ok) {
         const raw = String(
           data?.candidates?.[0]?.content?.parts?.map(part => part.text || '').join('') || ''
@@ -1268,18 +1278,18 @@ export async function handleAi(request, env, ctx = null, options = {}) {
       env?.PREVIEW_AI === 'enabled' &&
       /^isim-sehir-ws-preview\.[a-z0-9-]+\.workers\.dev$/.test(host);
 
+    // Known answers do not need Gemini keys, including on the isolated preview.
+    const deterministic = evaluateDeterministic(cleanCategory, cleanAnswer, cleanLetter);
+    if (deterministic) {
+      return jsonResponse(deterministic, 200, { 'x-ai-cache': 'DETERMINISTIC' });
+    }
+
     if (!env?.GEMINI_API_KEY && !canProxyPreview) {
       return jsonResponse({ error: 'AI_NOT_CONFIGURED' }, 503);
     }
 
     const cacheKey = buildAiCacheKey(cleanCategory, cleanLetter, cleanAnswer);
     const now = nowFn();
-
-    // 1. Deterministic fast-path (0 API calls, 0 hallucination, instant latency)
-    const deterministic = evaluateDeterministic(cleanCategory, cleanAnswer, cleanLetter);
-    if (deterministic) {
-      return jsonResponse(deterministic, 200, { 'x-ai-cache': 'DETERMINISTIC' });
-    }
 
     // 2. Isolate memory cache
     const memHit = getMemoryCached(cacheKey, now);
@@ -1297,7 +1307,7 @@ export async function handleAi(request, env, ctx = null, options = {}) {
     // 4. Isolated preview proxy (only after local deterministic & cache checks)
     if (canProxyPreview) {
       try {
-        const upstream = await fetchWithTimeout(
+        const { response: upstream, data: proxied } = await fetchWithTimeout(
           fetchImpl,
           'https://isim-sehir.batuhantysz.workers.dev/api/ai-info',
           {
@@ -1308,7 +1318,6 @@ export async function handleAi(request, env, ctx = null, options = {}) {
           attemptTimeoutMs * 2
         );
         if (upstream.ok) {
-          const proxied = await upstream.json().catch(() => null);
           if (proxied?.text && proxied?.analysis) {
             setMemoryCached(cacheKey, proxied, nowFn());
             writeEdgeCache(cacheKey, proxied, ctx, edgeCacheOverride);

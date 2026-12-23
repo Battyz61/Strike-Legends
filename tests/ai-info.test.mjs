@@ -551,7 +551,11 @@ test('Worker preserves non-AI routing (/legacy redirect, /api/ai-info method gua
   const getRes = await worker.fetch(new Request('https://isim-sehir.example.test/api/ai-info', { method: 'GET' }), {});
   assert.equal(getRes.status, 405);
 
-  const unconfRes = await worker.fetch(makeAiRequest({ category: 'Şehir', letter: 'A', answer: 'Ankara' }), {});
+  const deterministicRes = await worker.fetch(makeAiRequest({ category: 'Şehir', letter: 'S', answer: 'Samsun' }), {});
+  assert.equal(deterministicRes.status, 200);
+  assert.equal(deterministicRes.headers.get('x-ai-cache'), 'DETERMINISTIC');
+  assert.equal((await deterministicRes.json()).analysis.uygunluk, 'Uygun görünüyor');
+  const unconfRes = await worker.fetch(makeAiRequest({ category: 'Eşya', letter: 'M', answer: 'Masa' }), {});
   assert.equal(unconfRes.status, 503);
   assert.equal((await unconfRes.json()).error, 'AI_NOT_CONFIGURED');
 });
@@ -785,4 +789,32 @@ test('legacy.html inline scripts parse cleanly without syntax errors', () => {
   for (const code of inlineScripts) {
     new vm.Script(code);
   }
+});
+
+test('Negative-only category statements stay rejected; a real same-type contradiction is uncertain', () => {
+  const cases = [
+    ['Hayvan', 'Kalem', 'K', 'Kalem bir hayvan değildir.', 'Yazı yazmak için kullanılan bir eşyadır.', 'Uygun görünmüyor'],
+    ['Bitki', 'Kedi', 'K', 'Kedi bir bitki değildir.', 'Kedi gerçek bir hayvandır.', 'Uygun görünmüyor'],
+    ['Hayvan', 'Kedi', 'K', 'Kedi bir hayvan değildir.', 'Kedi bir hayvandır.', 'Tartışmalı']
+  ];
+  for (const [category, answer, letter, gerekce, bilgi, expected] of cases) {
+    const result = postProcessAiResult({
+      uygunluk: 'Uygun görünmüyor', guven: 'Yüksek', biliniyorMu: true,
+      yazimHatasiVarMi: false, duzeltilmisHali: answer, gerekce, bilgi
+    }, category, answer, letter, checkStartingLetter(answer, letter));
+    assert.equal(result.analysis.uygunluk, expected);
+  }
+});
+test('Upstream stalled body is aborted and uses at most one attempt per model', async () => {
+  let calls = 0;
+  const fetchImpl = async (_url, {signal}) => {
+    calls++;
+    return {ok:true, status:200, json:()=>new Promise((_, reject)=>{
+      signal.addEventListener('abort', ()=>reject(Object.assign(new Error('Aborted'), {name:'AbortError'})), {once:true});
+    })};
+  };
+  const res = await handleAi(makeAiRequest({category:'Eşya',letter:'M',answer:'Masa'}), {GEMINI_API_KEY:'test-key'}, null,
+    {fetchImpl,edgeCache:null,attemptTimeoutMs:5});
+  assert.equal(res.status, 504);
+  assert.equal(calls, MODEL_CANDIDATES.length);
 });
