@@ -44,7 +44,7 @@ async function expectPreview(){
    await p.locator('.notebook-tabs button:last-child').click();
    await p.fill('#notebook-guest',specs[i+1].name);
    await p.fill('#notebook-code',code);
-   await p.getByRole('button',{name:'Odaya Katıl',exact:true}).click();
+   await p.locator('.join-column .paper-button').click();
    await p.waitForSelector('#room-pages:not([inert]) #room:visible');
   }));
   await host.waitForFunction(()=>Object.keys(onlinePlayers).length===4);
