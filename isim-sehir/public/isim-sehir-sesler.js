@@ -2,6 +2,19 @@
 window.SESLER = (() => {
   let ctx, master, unlocked = false, muted = false, lastWheel = -Infinity, primedContext = null;
   const active = new Set();
+  // iOS can report a running AudioContext even when its output is frozen
+  // after backgrounding. Rebuild exactly once on the next trusted gesture.
+  const nav = window.navigator;
+  const isIOS = /iPad|iPhone|iPod/.test(nav?.userAgent || "") ||
+    (nav?.platform === "MacIntel" && nav?.maxTouchPoints > 1);
+  let rearmOnGesture = false;
+  const stopActive = () => {
+    for (const source of active) {
+      try { source.stop(); } catch {}
+      try { source.disconnect(); } catch {}
+    }
+    active.clear();
+  };
   try { muted = localStorage.getItem("isimSehirMuted") === "true"; } catch {}
   // Only request exclusive playback when the player explicitly enables sound.
   let requestedPlayback = false;
@@ -12,11 +25,20 @@ window.SESLER = (() => {
       requestedPlayback = enabled;
     } catch {}
   };
-  const unlock = () => {
+  const unlock = (trustedGesture = false) => {
     if (muted) return;
     try {
       const AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return;
+      if (isIOS && rearmOnGesture && trustedGesture) {
+        rearmOnGesture = false;
+        const previous = ctx;
+        stopActive();
+        try { master?.disconnect(); } catch {}
+        ctx = master = primedContext = null;
+        try { if (previous && previous.state !== "closed") Promise.resolve(previous.close()).catch(() => {}); } catch {}
+        if (requestedPlayback) playback(true);
+      }
       if (!ctx || ctx.state === "closed") {
         ctx = new AC();
         master = ctx.createGain();
@@ -58,11 +80,7 @@ window.SESLER = (() => {
     if (master) master.gain.setValueAtTime(muted ? 0 : 0.65, ctx.currentTime);
     if (muted) {
       playback(false);
-      for (const source of active) {
-        try { source.stop(); } catch {}
-        try { source.disconnect(); } catch {}
-      }
-      active.clear();
+      stopActive();
     }
     try { localStorage.setItem("isimSehirMuted", String(muted)); } catch {}
     sync();
@@ -118,7 +136,9 @@ window.SESLER = (() => {
   }]));
   const api = { ...guarded, unlock, setMuted, sync, isMuted: () => muted };
   for (const event of ["pointerdown", "pointerup", "touchend", "keydown", "click"]) {
-    document.addEventListener(event, e => { if (e.isTrusted) unlock(); }, true);
+    document.addEventListener(event, e => {
+      if (e.isTrusted) unlock(event !== "pointerdown" || e.pointerType === "mouse");
+    }, true);
   }
   document.addEventListener("click", e => {
     const button = e.target.closest?.("button:not(:disabled)");
@@ -127,16 +147,29 @@ window.SESLER = (() => {
       setMuted(!muted);
       if (!muted && e.isTrusted) {
         playback(true);
-        unlock();
+        unlock(true);
         guarded.dokun();
       }
     } else guarded.dokun();
   }, true);
   document.addEventListener("DOMContentLoaded", sync, { once: true });
-  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && unlocked && !muted) unlock(); });
-  window.addEventListener("pageshow", () => {
-    if (unlocked && !muted) unlock();
+  const background = () => {
+    if (isIOS && unlocked && ctx) {
+      rearmOnGesture = true;
+      stopActive();
+    }
+  };
+  const foreground = () => {
+    if (document.visibilityState === "visible" && unlocked && !muted) unlock();
+  };
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") background();
+    else foreground();
   });
+  window.addEventListener("pagehide", background);
+  window.addEventListener("pageshow", foreground);
+  window.addEventListener("blur", background);
+  window.addEventListener("focus", foreground);
   window.addEventListener("storage", e => {
     if (e.key === "isimSehirMuted") setMuted(e.newValue === "true");
   });

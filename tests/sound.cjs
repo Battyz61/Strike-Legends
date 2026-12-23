@@ -51,6 +51,10 @@ class AC {
     this.state = "running";
     return Promise.resolve();
   }
+  close() {
+    this.state = "closed";
+    return Promise.resolve();
+  }
   createGain() {
     const n = new Node();
     gains.push(n);
@@ -79,7 +83,7 @@ class AC {
 }
 let now = 100;
 const window = {
-    navigator: { audioSession: { type: "auto" } },
+    navigator: { userAgent: "Mozilla/5.0 (iPhone)", audioSession: { type: "auto" } },
     webkitAudioContext: AC,
     addEventListener() {},
   },
@@ -177,3 +181,38 @@ assert.equal(gains[0].gain.value, 0);
 console.log(
   "PASS explicit sound enable plays existing tap and mute releases playback",
 );
+
+// Safari can look "running" after a background/foreground transition but be silent.
+s.setMuted(false);
+const old = context;
+document.visibilityState = "hidden";
+handlers.visibilitychange[0]();
+document.visibilityState = "visible";
+handlers.visibilitychange[0]();
+assert.equal(instances, 1);
+assert.equal(old.state, "running");
+handlers.pointerdown[0]({ isTrusted: true, pointerType: "touch" });
+assert.equal(instances, 1, "touch pointerdown must not consume the rearm");
+handlers.touchend[0]({ isTrusted: false });
+assert.equal(instances, 1, "synthetic events must not recreate a context");
+handlers.touchend[0]({ isTrusted: true });
+assert.equal(instances, 2);
+assert.equal(old.state, "closed");
+assert.equal(context.state, "running");
+assert.equal(gains.at(-1).gain.value, 0.65);
+handlers.pointerup[0]({ isTrusted: true });
+assert.equal(instances, 2, "one rebuild for the entire touch sequence");
+const afterRearm = nodes.length;
+s.dokun();
+assert.equal(nodes.length, afterRearm + 1);
+s.setMuted(true);
+document.visibilityState = "hidden";
+handlers.visibilitychange[0]();
+document.visibilityState = "visible";
+handlers.visibilitychange[0]();
+handlers.touchend[0]({ isTrusted: true });
+assert.equal(instances, 2, "keep muted on foreground");
+s.setMuted(false);
+handlers.touchend[0]({ isTrusted: true });
+assert.equal(instances, 3, "rebuild only when the player unmutes and gestures");
+console.log("PASS iOS foreground recovery rebuilds once even for a stale running context; mute and gesture guard preserved");
