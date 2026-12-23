@@ -1154,7 +1154,6 @@ async function callGeminiWithFallback({
   const bodyJson = JSON.stringify(requestBody);
 
   let lastStatus = 502;
-  let lastMessage = null;
   let timedOut = false;
   const modelsTried = [];
   let allCoolingDown = true;
@@ -1179,10 +1178,11 @@ async function callGeminiWithFallback({
       try {
         ({ response, data } = await fetchWithTimeout(
           fetchImpl,
-          `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,
+          `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
           {
             method: 'POST',
-            headers: { 'content-type': 'application/json' },
+            headers: { 'content-type': 'application/json', 'x-goog-api-key': apiKey },
+            redirect: 'error',
             body: bodyJson
           },
           attemptTimeoutMs
@@ -1191,10 +1191,8 @@ async function callGeminiWithFallback({
         if (err?.name === 'AbortError') {
           timedOut = true;
           lastStatus = 504;
-          lastMessage = 'UPSTREAM_TIMEOUT';
         } else {
           lastStatus = 502;
-          lastMessage = 'UPSTREAM_NETWORK_ERROR';
         }
         continue;
       }
@@ -1218,7 +1216,6 @@ async function callGeminiWithFallback({
       }
 
       lastStatus = response.status || 502;
-      lastMessage = data?.error?.message || null;
 
       if (response.status === 429) {
         const waitMs = parseRetryAfterMs(response, MODEL_429_COOLDOWN_MS);
@@ -1250,7 +1247,6 @@ async function callGeminiWithFallback({
     status: timedOut && lastStatus === 504 ? 504 : 502,
     error: timedOut && lastStatus === 504 ? 'AI_TIMEOUT' : 'AI_REQUEST_FAILED',
     upstreamStatus: lastStatus,
-    upstreamMessage: lastMessage,
     modelsTried
   };
 }
@@ -1385,7 +1381,6 @@ export async function handleAi(request, env, ctx = null, options = {}) {
         {
           error: outcome.error,
           upstreamStatus: outcome.upstreamStatus || outcome.status,
-          upstreamMessage: outcome.upstreamMessage || null,
           modelsTried: outcome.modelsTried || MODEL_CANDIDATES
         },
         outcome.status || 502,

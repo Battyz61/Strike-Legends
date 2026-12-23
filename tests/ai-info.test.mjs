@@ -833,3 +833,22 @@ test('Upstream stalled body is aborted, uses at most one attempt per model, and 
   assert.equal(res.status, 504);
   assert.equal(calls, MODEL_CANDIDATES.length);
 });
+
+test('Gemini credentials stay out of request URLs and upstream errors stay private', async () => {
+  const apiKey = 'fake-secret-for-regression';
+  const requests = [];
+  const fetchImpl = async (url, init) => {
+    requests.push({url, headers: new Headers(init.headers)});
+    return Response.json({error: {message: 'provider diagnostic ' + apiKey}}, {status: 403});
+  };
+  const res = await handleAi(makeAiRequest({category:'Eşya', letter:'M', answer:'Masa'}),
+    {GEMINI_API_KEY: apiKey}, null, {fetchImpl, edgeCache: null});
+  assert.equal(res.status, 502);
+  assert.ok(requests.length);
+  for (const {url, headers} of requests) {
+    assert.ok(!url.includes(apiKey));
+    assert.equal(headers.get('x-goog-api-key'), apiKey);
+  }
+  const text = await res.text();
+  assert.ok(!text.includes(apiKey) && !text.includes('provider diagnostic'));
+});
