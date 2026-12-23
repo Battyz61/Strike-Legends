@@ -962,9 +962,9 @@ export function postProcessAiResult(rawParsed, cleanCategory, cleanAnswer, clean
   // Only explicit positive and negative assertions for the SAME type conflict.
   // A negative phrase contains "bir hayvan", but is not a positive assertion.
   const negativeTypes = new Set(Array.from(evidenceLower.matchAll(
-    /(?:^|[^\p{L}])bir (isim|şehir|il|hayvan|bitki|ülke|meslek|renk|tatlı|futbolcu|sanatçı) değil(?:dir)?(?=$|[^\p{L}])/gu), m => m[1]));
+    /(?:^|[^\p{L}])bir (isim|şehir|il|hayvan|bitki|ülke|meslek|renk|tatlı|futbolcu|sanatçı|eşya)(?: (?:türü|adı))? değil(?:dir)?(?=$|[^\p{L}])/gu), m => m[1]));
   const positiveTypes = Array.from(evidenceLower.matchAll(
-    /(?:^|[^\p{L}])bir (isim|şehir|il|hayvan|bitki|ülke|meslek|renk|tatlı|futbolcu|sanatçı)(?:dır|dir|dur|dür|tır|tir|tur|tür| (?:türüdür|adıdır))(?=$|[^\p{L}])/gu), m => m[1]);
+    /(?:^|[^\p{L}])bir (isim|şehir|il|hayvan|bitki|ülke|meslek|renk|tatlı|futbolcu|sanatçı|eşya)(?:(?:s?[iıuü])?(?:dır|dir|dur|dür|tır|tir|tur|tür)| (?:türüdür|adıdır))(?=$|[^\p{L}])/gu), m => m[1]);
   const contradiction = positiveTypes.some(type => negativeTypes.has(type));
 
   if (contradiction) {

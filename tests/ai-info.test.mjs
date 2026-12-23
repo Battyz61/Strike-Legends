@@ -795,7 +795,9 @@ test('Negative-only category statements stay rejected; a real same-type contradi
   const cases = [
     ['Hayvan', 'Kalem', 'K', 'Kalem bir hayvan değildir.', 'Yazı yazmak için kullanılan bir eşyadır.', 'Uygun görünmüyor'],
     ['Bitki', 'Kedi', 'K', 'Kedi bir bitki değildir.', 'Kedi gerçek bir hayvandır.', 'Uygun görünmüyor'],
-    ['Hayvan', 'Kedi', 'K', 'Kedi bir hayvan değildir.', 'Kedi bir hayvandır.', 'Tartışmalı']
+    ['Hayvan', 'Kedi', 'K', 'Kedi bir hayvan değildir.', 'Kedi bir hayvandır.', 'Tartışmalı'],
+    ['Bitki', 'Lale', 'L', 'Lale bir bitki türü değildir.', 'Lale soğanlı bir bitki türüdür.', 'Tartışmalı'],
+    ['Şehir', 'Ankara', 'A', 'Ankara bir il değildir.', 'Ankara Türkiye’nin bir ilidir.', 'Tartışmalı']
   ];
   for (const [category, answer, letter, gerekce, bilgi, expected] of cases) {
     const result = postProcessAiResult({
@@ -805,7 +807,20 @@ test('Negative-only category statements stay rejected; a real same-type contradi
     assert.equal(result.analysis.uygunluk, expected);
   }
 });
-test('Upstream stalled body is aborted and uses at most one attempt per model', async () => {
+test('Upstream stalled body is aborted, uses at most one attempt per model, and stays below client 14s timeout', async () => {
+  const html = readFileSync(new URL('../isim-sehir/legacy.html', import.meta.url), 'utf8');
+  const clientTimeoutMatch = html.match(/const AI_INFO_TIMEOUT_MS=(\d+);/);
+  assert.ok(clientTimeoutMatch, 'Could not read AI_INFO_TIMEOUT_MS from legacy.html');
+  const clientTimeoutMs = Number(clientTimeoutMatch[1]);
+  const aiInfoSource = readFileSync(new URL('../cloudflare/ai-info.js', import.meta.url), 'utf8');
+  const attemptMatch = aiInfoSource.match(/const GEMINI_ATTEMPT_TIMEOUT_MS\s*=\s*(\d+);/);
+  assert.ok(attemptMatch, 'Could not read GEMINI_ATTEMPT_TIMEOUT_MS from ai-info.js');
+  const worstCaseUpstreamMs = MODEL_CANDIDATES.length * Number(attemptMatch[1]);
+  assert.ok(
+    worstCaseUpstreamMs < clientTimeoutMs,
+    `Worst-case upstream timeout (${worstCaseUpstreamMs}ms) must stay below client timeout (${clientTimeoutMs}ms)`
+  );
+
   let calls = 0;
   const fetchImpl = async (_url, {signal}) => {
     calls++;
