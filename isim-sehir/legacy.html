@@ -1,4 +1,4 @@
-﻿<!doctype html>
+<!doctype html>
 <html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#08111f"><link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
@@ -1891,14 +1891,139 @@ function registerNetworkVote(voter,answer,cat,correct,owner=null){
  if(isHost)broadcast({type:'voteUpdate',round,voter,answer,cat,correct,owner});
  if(voter===me)updateVoteSummary();
 }
+const AI_INFO_CACHE_PREFIX='isimSehirAiV12:';
+const AI_INFO_CACHE_TTL_MS=24*60*60*1000;
+const AI_INFO_UNCERTAIN_TTL_MS=6*60*60*1000;
+const AI_INFO_CACHE_MAX_ITEMS=120;
+const AI_INFO_TIMEOUT_MS=14000;
+const aiInfoMemoryCache=new Map();
+const aiInfoInFlight=new Map();
+
+function normalizeAiCachePart(val,upper=false){
+ const cleaned=String(val||'').normalize('NFC').replace(/[\u0000-\u001F\u007F]+/g,' ').replace(/\s+/g,' ').trim().replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu,'').trim();
+ if(upper)return cleaned.replace(/I\u0307/g,'İ').replace(/i\u0307/g,'i').toLocaleUpperCase('tr-TR').replace(/İ\u0307/g,'İ');
+ return cleaned.replace(/I\u0307/g,'i').replace(/i\u0307/g,'i').toLocaleLowerCase('tr-TR').replace(/\u0307/g,'');
+}
+function buildClientAiCacheKey(category,letter,answer){
+ return AI_INFO_CACHE_PREFIX+normalizeAiCachePart(category)+'|'+normalizeAiCachePart(letter,true).slice(0,1)+'|'+normalizeAiCachePart(answer);
+}
+function readClientAiCache(cacheKey){
+ const now=Date.now();
+ const mem=aiInfoMemoryCache.get(cacheKey);
+ if(mem){
+   if(mem.expiresAt>now)return mem.payload;
+   aiInfoMemoryCache.delete(cacheKey);
+ }
+ try{
+   const raw=localStorage.getItem(cacheKey);
+   if(!raw)return null;
+   const parsed=JSON.parse(raw);
+   const text=String(parsed?.text||'').trim();
+   const analysis=parsed?.analysis||null;
+   if(!text)return null;
+   if(parsed?.expiresAt&&parsed.expiresAt<=now){localStorage.removeItem(cacheKey);return null}
+   const payload={text,analysis};
+   aiInfoMemoryCache.set(cacheKey,{payload,expiresAt:parsed?.expiresAt||(now+AI_INFO_CACHE_TTL_MS)});
+   return payload;
+ }catch(e){return null}
+}
+function pruneClientAiStorage(){
+ try{
+   const entries=[];
+   for(let i=0;i<localStorage.length;i++){
+     const k=localStorage.key(i);
+     if(!k||!/^isimSehirAiV\d+:/.test(k))continue;
+     if(!k.startsWith(AI_INFO_CACHE_PREFIX)){entries.push({k,ts:0});continue}
+     let ts=0;
+     try{ts=Number(JSON.parse(localStorage.getItem(k)||'{}')?.ts)||0}catch(e){}
+     entries.push({k,ts});
+   }
+   if(entries.length<=AI_INFO_CACHE_MAX_ITEMS)return;
+   entries.sort((a,b)=>a.ts-b.ts);
+   const dropCount=entries.length-AI_INFO_CACHE_MAX_ITEMS;
+   for(let i=0;i<dropCount;i++)localStorage.removeItem(entries[i].k);
+ }catch(e){}
+}
+function writeClientAiCache(cacheKey,payload){
+ const now=Date.now();
+ const uncertain=payload?.analysis?.uygunluk==='Tartışmalı'||payload?.analysis?.guven==='Düşük';
+ const expiresAt=now+(uncertain?AI_INFO_UNCERTAIN_TTL_MS:AI_INFO_CACHE_TTL_MS);
+ aiInfoMemoryCache.set(cacheKey,{payload,expiresAt});
+ if(aiInfoMemoryCache.size>AI_INFO_CACHE_MAX_ITEMS){
+   const oldest=aiInfoMemoryCache.keys().next().value;
+   if(oldest!==undefined)aiInfoMemoryCache.delete(oldest);
+ }
+ try{
+   localStorage.setItem(cacheKey,JSON.stringify({ts:now,expiresAt,text:payload.text,analysis:payload.analysis}));
+   pruneClientAiStorage();
+ }catch(e){
+   pruneClientAiStorage();
+ }
+}
+function renderAiPanelContent(panel,text,analysis){
+ if(!panel)return;
+ const fit=String(analysis?.uygunluk||'').trim();
+ const confidence=String(analysis?.guven||'').trim();
+ const reason=String(analysis?.gerekce||'').trim();
+ const verdictClass=fit==='Uygun görünüyor'?'fit':fit==='Uygun görünmüyor'?'not-fit':'maybe';
+ panel.innerHTML='<div class="ai-info-head"><span>✨ AI Analizi</span><span class="ai-info-tag">YARDIMCI HAKEM</span></div>'+(fit?'<div class="ai-verdict '+verdictClass+'"><b>'+esc(fit)+'</b><span>Güven: '+esc(confidence||'Düşük')+'</span></div>':'')+(reason?'<div class="ai-reason">'+esc(reason)+'</div>':'')+'<div class="ai-fact-head">✨ Cevap hakkında</div><div>'+esc(text)+'</div>';
+}
+function renderAiPanelNotice(panel,message,tag='BİLGİ'){
+ if(!panel)return;
+ panel.innerHTML='<div class="ai-info-head"><span>✨ AI Bilgisi</span><span class="ai-info-tag">'+esc(tag)+'</span></div><div>'+esc(message)+'</div>';
+}
+function formatAiErrorMessage(err){
+ if(err?.name==='AbortError')return 'Yanıt gecikti. Oylamaya normal şekilde devam edebilir veya tekrar deneyebilirsin.';
+ const code=String(err?.code||'');
+ if(code==='AI_RATE_LIMITED'||err?.status===429)return 'AI kotası geçici olarak doldu. Oylamaya normal şekilde devam edebilirsin.';
+ if(code==='AI_NOT_CONFIGURED'||err?.status===503)return 'AI Bilgisi şu anda aktif değil. Oylamaya normal şekilde devam edebilirsin.';
+ return 'AI Bilgisi şu anda kullanılamıyor. Oylamaya normal şekilde devam edebilirsin.';
+}
+function requestAiInfoOnce(cacheKey,category,answer,letter){
+ if(aiInfoInFlight.has(cacheKey))return aiInfoInFlight.get(cacheKey);
+ const task=(async()=>{
+   const controller=new AbortController();
+   const timeout=setTimeout(()=>controller.abort(),AI_INFO_TIMEOUT_MS);
+   try{
+     const res=await fetch('/api/ai-info',{signal:controller.signal,method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({category,answer,letter})});
+     const data=await res.json().catch(()=>({}));
+     if(!res.ok){
+       const err=new Error(data.error||'AI_REQUEST_FAILED');
+       err.code=data.error||'AI_REQUEST_FAILED';
+       err.status=res.status;
+       throw err;
+     }
+     const text=String(data.text||'').trim();
+     if(!text){
+       const err=new Error('AI_EMPTY_RESPONSE');
+       err.code='AI_EMPTY_RESPONSE';
+       throw err;
+     }
+     const analysis=data.analysis||{};
+     const fit=String(analysis.uygunluk||'Tartışmalı');
+     const confidence=String(analysis.guven||'Düşük');
+     const reason=String(analysis.gerekce||'').trim();
+     const payload={text,analysis:{uygunluk:fit,guven:confidence,gerekce:reason}};
+     writeClientAiCache(cacheKey,payload);
+     return payload;
+   }finally{
+     clearTimeout(timeout);
+   }
+ })();
+ aiInfoInFlight.set(cacheKey,task);
+ const cleanup=()=>{if(aiInfoInFlight.get(cacheKey)===task)aiInfoInFlight.delete(cacheKey)};
+ task.then(cleanup,cleanup);
+ return task;
+}
 async function toggleAiInfo(btn){
  const box=btn.closest('.ai-info');if(!box)return;
  const panel=box.querySelector('.ai-info-panel');
  const category=decodeURIComponent(btn.dataset.aiCategory||'');
  const answer=decodeURIComponent(btn.dataset.aiAnswer||'').trim();
+ const letter=decodeURIComponent(btn.dataset.aiLetter||'')||letterNow;
  if(!answer||answer==='Cevap yok'){
    box.classList.toggle('open');
-   if(panel)panel.innerHTML='<div class="ai-info-head"><span>✨ Cevap hakkında</span><span class="ai-info-tag">BİLGİ</span></div><div>Bu kategoriye cevap girilmediği için AI değerlendirmesi yapılmaz.</div>';
+   renderAiPanelNotice(panel,'Bu kategoriye cevap girilmediği için AI değerlendirmesi yapılmaz.','BİLGİ');
    return;
  }
  if(btn.disabled)return;
@@ -1907,48 +2032,29 @@ async function toggleAiInfo(btn){
  if(!open){btn.textContent='✦ AI Bilgisi';return}
  if(box.dataset.loaded==='1'){btn.textContent='✦ Bilgiyi Gizle';return}
 
- const cacheKey='isimSehirAiV10:'+category+'|'+letterNow+'|'+answer;
- try{
-   const cached=localStorage.getItem(cacheKey);
-   if(cached){
-     let cachedData=null;
-     try{cachedData=JSON.parse(cached)}catch(e){}
-     const cachedText=cachedData&&cachedData.text?cachedData.text:cached;
-     const cachedAnalysis=cachedData&&cachedData.analysis?cachedData.analysis:null;
-     const fit=cachedAnalysis?.uygunluk||'';
-     const confidence=cachedAnalysis?.guven||'';
-     const reason=cachedAnalysis?.gerekce||'';
-     if(panel)panel.innerHTML='<div class="ai-info-head"><span>✨ AI Analizi</span><span class="ai-info-tag">YARDIMCI HAKEM</span></div>'+(fit?'<div class="ai-verdict '+(fit==='Uygun görünüyor'?'fit':fit==='Uygun görünmüyor'?'not-fit':'maybe')+'"><b>'+esc(fit)+'</b><span>Güven: '+esc(confidence)+'</span></div>':'')+(reason?'<div class="ai-reason">'+esc(reason)+'</div>':'')+'<div class="ai-fact-head">✨ Cevap hakkında</div><div>'+esc(cachedText)+'</div>';
-     box.dataset.loaded='1';btn.textContent='✦ Bilgiyi Gizle';return;
-   }
- }catch(e){}
+ const cacheKey=buildClientAiCacheKey(category,letter,answer);
+ const cached=readClientAiCache(cacheKey);
+ if(cached){
+   renderAiPanelContent(panel,cached.text,cached.analysis);
+   box.dataset.loaded='1';btn.textContent='✦ Bilgiyi Gizle';return;
+ }
 
  btn.disabled=true;btn.textContent='✦ Bilgi hazırlanıyor…';
- if(panel)panel.innerHTML='<div class="ai-info-head"><span>✨ Cevap hakkında</span><span class="ai-info-tag">AI DESTEKLİ</span></div><div>Yapay zekâ cevabı inceliyor…</div>';
- const controller=new AbortController();
- const timeout=setTimeout(()=>controller.abort(),18000);
+ renderAiPanelNotice(panel,'Yapay zekâ cevabı inceliyor…','YARDIMCI HAKEM');
  try{
-   const res=await fetch('/api/ai-info',{signal:controller.signal,method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({category,answer,letter:letterNow})});
-   const data=await res.json().catch(()=>({}));
-   if(!res.ok){
-     const status=data.upstreamStatus?' · Gemini '+data.upstreamStatus:'';
-     throw new Error((data.error||'AI_REQUEST_FAILED')+status);
-   }
-   const text=String(data.text||'').trim();
-   if(!text)throw new Error('AI_EMPTY_RESPONSE');
-   const analysis=data.analysis||{};
-   const fit=String(analysis.uygunluk||'Tartışmalı');
-   const confidence=String(analysis.guven||'Düşük');
-   const reason=String(analysis.gerekce||'').trim();
-   if(panel)panel.innerHTML='<div class="ai-info-head"><span>✨ AI Analizi</span><span class="ai-info-tag">YARDIMCI HAKEM</span></div><div class="ai-verdict '+(fit==='Uygun görünüyor'?'fit':fit==='Uygun görünmüyor'?'not-fit':'maybe')+'"><b>'+esc(fit)+'</b><span>Güven: '+esc(confidence)+'</span></div>'+(reason?'<div class="ai-reason">'+esc(reason)+'</div>':'')+'<div class="ai-fact-head">✨ Cevap hakkında</div><div>'+esc(text)+'</div>';
-   try{localStorage.setItem(cacheKey,JSON.stringify({text,analysis:{uygunluk:fit,guven:confidence,gerekce:reason}}))}catch(e){}
+   const payload=await requestAiInfoOnce(cacheKey,category,answer,letter);
+   if(!box.isConnected||!btn.isConnected)return;
+   renderAiPanelContent(panel,payload.text,payload.analysis);
    box.dataset.loaded='1';btn.textContent='✦ Bilgiyi Gizle';
  }catch(err){
+   if(!box.isConnected||!btn.isConnected)return;
    box.dataset.retry='1';
-   if(panel)panel.textContent=err.name==='AbortError'?'Yanıt gecikti. Tekrar deneyebilirsin.':'AI Bilgisi şu anda kullanılamıyor. Oylamaya devam edebilirsin.';
+   renderAiPanelNotice(panel,formatAiErrorMessage(err),'YARDIMCI HAKEM');
    btn.textContent='✦ Tekrar Dene';
    box.classList.add('open');
- }finally{clearTimeout(timeout);btn.disabled=false}
+ }finally{
+   if(btn.isConnected)btn.disabled=false;
+ }
 }
 function voteRow(owner,x,empty=false){
  const answerOwner=owner==='me'?me:owner.startsWith('bot')?'Bot '+(parseInt(owner.replace('bot',''),10)+1):owner.startsWith('human:')?owner.slice(6):owner;
@@ -1965,7 +2071,7 @@ function voteRow(owner,x,empty=false){
  let humanVotes='';
  Object.keys(onlinePlayers).filter(n=>n!==me).forEach(n=>{const val=remoteVotes[n+'|'+owner+'|'+x.cat]||remoteVotes[n+'|'+answerOwner+'|'+x.cat];humanVotes+='<span class="player-vote remote-vote '+(val?'':'pending')+'" data-voter="'+esc(n)+'" style="'+(val?'display:inline-flex':'')+'"></span>'});
  const ownBadge=isMine?'<span class="own-answer-label">Sen</span>':'';
- const aiBlock='<div class="ai-info"><button type="button" class="ai-info-btn" data-ai-category="'+encodeURIComponent(x.cat)+'" data-ai-answer="'+encodeURIComponent(cleanVal)+'" onclick="toggleAiInfo(this)">✦ AI Bilgisi</button><div class="ai-info-panel"><div class="ai-info-head"><span>✨ Cevap hakkında</span><span class="ai-info-tag">AI DESTEKLİ</span></div></div></div>';
+ const aiBlock='<div class="ai-info"><button type="button" class="ai-info-btn" data-ai-category="'+encodeURIComponent(x.cat)+'" data-ai-answer="'+encodeURIComponent(cleanVal)+'" data-ai-letter="'+encodeURIComponent(letterNow)+'" onclick="toggleAiInfo(this)">✦ AI Bilgisi</button><div class="ai-info-panel"><div class="ai-info-head"><span>✨ Cevap hakkında</span><span class="ai-info-tag">YARDIMCI HAKEM</span></div></div></div>';
  return '<div class="vote-player" data-owner="'+esc(owner)+'" data-answer="'+esc(answerOwner)+'"><div class="avatar '+(owner.startsWith('bot')?'bot':'')+'">'+avatarSvg(ownerAvatar,true)+'</div><div class="vote-info"><div class="vote-name-row"><div class="vote-name">'+esc(answerOwner)+'</div>'+ownBadge+'</div><div class="vote-value">'+esc(displayVal)+'</div><div class="vote-note">Oylar</div><div class="vote-voters">'+botVotes+humanVotes+'<span class="player-vote my-vote pending"></span></div></div>'+aiBlock+'<div class="vote-actions">'+voterButtons+'</div></div>';
 }
 function showVoting(sync=null){
