@@ -267,7 +267,7 @@ function setActiveScreen(screen){
  }
  if(game){game.classList.toggle('hidden',!showGame);game.style.display=showGame?'block':'none';}
  if(showRoom&&typeof updateHostControlsVisibility==='function')updateHostControlsVisibility();
- if(showRoom||showLobby){try{window.scrollTo({top:0,behavior:'auto'})}catch(e){window.scrollTo(0,0)}}
+ if(!pendingEntry&&(showRoom||showLobby)){try{window.scrollTo({top:0,behavior:'auto'})}catch(e){window.scrollTo(0,0)}}
  if(typeof renderLiveProgress==='function')renderLiveProgress();
  if(typeof updateReactionBar==='function')updateReactionBar();
 }
@@ -289,7 +289,21 @@ function resetLocalGameState(){
  const prog=$('livePlayerProgress');if(prog){prog.innerHTML='';prog.classList.add('hidden');}
 }
 let leavingRoom=false;
+// Only the menu observes the initial handshake. Reconnects use the normal flow.
+let pendingEntry=null;
+function settleEntry(error=''){
+ const entry=pendingEntry;
+ if(!entry)return;
+ pendingEntry=null;
+ clearTimeout(entry.timer);
+ if(error){
+   clearTimeout(hostRestoreRetryTimer);hostRestoreRetryTimer=null;
+   resetLocalGameState();
+   entry.reject(new Error(error));
+ }else entry.resolve();
+}
 function exitToHome(messageType,search='',notice=''){
+ if(pendingEntry){settleEntry(notice||'Odaya girilemedi. Tekrar dene.');return}
  if(leavingRoom)return;
  leavingRoom=true;
  try{
@@ -395,7 +409,9 @@ function enter(name,join){
 
   // Oda arayüzünü önce aç; PeerJS bağlantısı UI'yi bloke etmesin.
   setTimeout(()=>{
+   if(!roomId)return;
    try{setupMultiplayer(join)}catch(e){
+    settleEntry('Oda bağlantısı başlatılamadı.');
     console.error('setupMultiplayer:',e);
     const ns=$('netStatus');if(ns)ns.textContent='🟠 Oda arayüzü hazır — bağlantı başlatılamadı';
     toast('Oda açıldı, bağlantı başlatılırken bir sorun oluştu.',true);
@@ -723,14 +739,16 @@ function setupMultiplayer(join){
  if(join){connectFreshToHost();return}
  onlinePlayers[me]={name:me,host:true,avatar:myAvatar};
  renderPlayers();
- if(typeof Peer==='undefined'){const ns=document.getElementById('netStatus');if(ns)ns.textContent='Çevrimdışı (botlarla oynanabilir)';toast('Çok oyunculu bağlantı kütüphanesi yüklenemedi.',true);return}
+ if(typeof Peer==='undefined'){if(pendingEntry){settleEntry('Bağlantı yüklenemedi. Sayfayı yenile.');return}const ns=document.getElementById('netStatus');if(ns)ns.textContent='Çevrimdışı (botlarla oynanabilir)';toast('Çok oyunculu bağlantı kütüphanesi yüklenemedi.',true);return}
  try{
-  peer=createPeer(roomId);
+  const host=peer=createPeer(roomId);
   peer.on('open',id=>{
+    if(peer!==host)return;
     listenForTabs();
     onlinePlayers[me]={name:me,host:true,avatar:myAvatar};
     renderPlayers();
     persistHostSession();
+    settleEntry();
     setConnectionUiState('ok','🟢 Oda çevrimiçi — kodu arkadaşlarınla paylaş',false);
   });
   peer.on('connection',conn=>{
@@ -738,22 +756,25 @@ function setupMultiplayer(join){
    bindConnection(conn);
   });
   peer.on('error',err=>{
+ if(peer!==host)return;
  console.warn('PeerJS:',err);
  if(isHost&&err&&err.type==='unavailable-id'&&roomId){
   if(!hostRestoreRetryTimer){hostRestoreRetryTimer=setTimeout(()=>{hostRestoreRetryTimer=null;if(!isHost||!roomId)return;try{if(peer)peer.destroy()}catch(e){}peer=null;connections=[];setupMultiplayer(false)},1800)}
   setConnectionUiState('warn','🟠 Oda yeniden açılıyor...',true);return;
  }
+ if(pendingEntry){settleEntry('Oda açılamadı. Bağlantını kontrol edip tekrar dene.');return}
  const msg='🔴 Bağlantı kurulamadı';
  setConnectionUiState('err',msg,true);
  toast(msg.replace('🔴 ',''),true);
 });
 peer.on('disconnected',()=>{
+ if(peer!==host)return;
  setConnectionUiState('warn','🟠 Bağlantı yeniden kuruluyor...',true);
  try{peer.reconnect()}catch(e){}
 
 });
 
- }catch(err){console.error(err);toast('Çok oyunculu bağlantı başlatılamadı.',true)}
+ }catch(err){settleEntry('Oda bağlantısı başlatılamadı.');console.error(err);toast('Çok oyunculu bağlantı başlatılamadı.',true)}
 }
 function playerSnapshot(){
  return {
@@ -836,6 +857,7 @@ function bindConnection(conn){
       return;
     }
    if(data.type==='roomFull'&&!isHost){
+     if(pendingEntry){settleEntry('Oda dolu. Başka bir oda dene.');return}
      roomRejected=true;
      const limit=Number(data.limit||4);
      const ns=$('netStatus');if(ns)ns.textContent='🔴 Oda dolu — maksimum '+limit+' oyuncu';
@@ -956,6 +978,7 @@ function bindConnection(conn){
      if(typeof updateHostControlsVisibility==='function')updateHostControlsVisibility();
      applyGameSettings(data);
      renderPlayers();
+     if(!isHost)settleEntry();
    }else if(data.type==='gameSettings'&&!isHost){
      applyGameSettings(data);
      const rsel=$('roundLimit');if(rsel)rsel.classList.add('synced');
@@ -2412,7 +2435,7 @@ document.addEventListener('DOMContentLoaded',()=>{setInterval(updateReactionBar,
  window.addEventListener('pageshow',handleVisibilityConnection);
  window.addEventListener('beforeunload',()=>{if(!leavingRoom&&isHost&&roomId)persistHostSession()});
  const urlMode=new URLSearchParams(window.location.search).get('mode');
- if(urlMode!=='create'&&urlMode!=='join'&&!restoreHostSession()&&!restoreGuestSession()){
+ if(!$('room-pages')&&urlMode!=='create'&&urlMode!=='join'&&!restoreHostSession()&&!restoreGuestSession()){
    exitToHome(null,window.location.search);
    return;
  }
@@ -2504,6 +2527,7 @@ function showFloatingReaction(emoji, sender, text=''){
 }
 
 function updateReactionBar(){
+ if($('room-pages')?.hidden)return;
  const bar = $('reactionBar');
  if(!bar) return;
  const gameEl = $('game');
@@ -2544,9 +2568,9 @@ function showRoundTransition(done){
 
 <script id="react-lobby-bridge">
 (()=> {
-  function bootReactLobbyBridge(){
+  function bootReactLobbyBridge(p=new URLSearchParams(window.location.search)){
     try{
-      const p=new URLSearchParams(window.location.search), mode=p.get('mode');
+      const mode=p.get('mode');
       if(mode!=='create'&&mode!=='join')return;
       resetLocalGameState();clearHostSession();clearGuestSession();
       const name=(p.get('name')||'Oyuncu').trim().slice(0,18)||'Oyuncu';
@@ -2569,8 +2593,16 @@ function showRoundTransition(done){
       }
       if(mode==='create') createRoom(); else joinRoom();
       if(!roomId){exitToHome(null,'','Odaya girilemedi. Tekrar dene.');return}
-      window.history.replaceState({},'',window.location.pathname);
+      if(!pendingEntry)window.history.replaceState({},'',window.location.pathname);
     }catch(err){ console.error('React lobby bridge:',err); exitToHome(null,'','Odaya girilemedi. Tekrar dene.'); }
+  }
+  if($('room-pages')){
+    window.prepareRoom=params=>new Promise((resolve,reject)=>{
+      if(pendingEntry){reject(new Error('Oda hazırlanıyor...'));return}
+      pendingEntry={resolve,reject,timer:setTimeout(()=>settleEntry('Bağlantı zaman aşımına uğradı. Tekrar dene.'),20000)};
+      bootReactLobbyBridge(params);
+    });
+    return;
   }
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>{bootReactLobbyBridge();updateMuteButtonUI();},{once:true});
   else { setTimeout(bootReactLobbyBridge,0); setTimeout(updateMuteButtonUI,0); }
