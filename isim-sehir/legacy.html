@@ -271,7 +271,16 @@ function setActiveScreen(screen){
  if(typeof renderLiveProgress==='function')renderLiveProgress();
  if(typeof updateReactionBar==='function')updateReactionBar();
 }
+// PeerJS destroy() emits "disconnected" synchronously. Retire the peer first
+// so intentional shutdown never reopens the signaling socket.
+function retirePeer(){
+ const old=peer;
+ peer=null;
+ try{old?.destroy()}catch{}
+}
 function resetLocalGameState(){
+ clearTimeout(hostRestoreRetryTimer);hostRestoreRetryTimer=null;
+ Object.values(disconnectGraceTimers).forEach(clearTimeout);
  cancelRoundTransition();clearResultDock();if(cancelPhaseScrollReset)cancelPhaseScrollReset();
  stopWheelSpin();
  cancelAttempt();
@@ -279,9 +288,11 @@ function resetLocalGameState(){
  connections.slice().forEach(c=>{if(c.local)c.close()});
  clearInterval(timerId);clearHostSession();clearGuestSession();
  if(reconnectTimer){clearTimeout(reconnectTimer);reconnectTimer=null}
- try{if(hostPeer)hostPeer.close()}catch(e){}
- try{if(peer)peer.destroy()}catch(e){}
- peer=null;hostPeer=null;connections=[];onlinePlayers={};roomRejected=false;netAnswers={};netVotes={};submittedPlayers={};votingDone={};localVotes={};remoteVotes={};pendingNetMessages=[];lastVotingResult=null;
+ const oldHost=hostPeer;
+ hostPeer=null;
+ try{oldHost?.close()}catch{}
+ retirePeer();
+ connections=[];onlinePlayers={};roomRejected=false;netAnswers={};netVotes={};submittedPlayers={};votingDone={};localVotes={};remoteVotes={};pendingNetMessages=[];lastVotingResult=null;
  round=1;gameFinished=false;myScore=0;netScores={};roundState=null;roundToken=0;votingOpenedRound=0;reconnectAttempts=0;reconnecting=false;disconnectGraceTimers={};
  isHost=false;roomId='';me='';letterNow='';bots=[];
  const gameEl=$('game');if(gameEl)gameEl.classList.remove('final-phase','results-phase','round-phase','voting-phase');
@@ -295,9 +306,8 @@ function settleEntry(error=''){
  const entry=pendingEntry;
  if(!entry)return;
  pendingEntry=null;
- clearTimeout(entry.timer);
+ clearTimeout(entry.timer);clearTimeout(entry.retry);
  if(error){
-   clearTimeout(hostRestoreRetryTimer);hostRestoreRetryTimer=null;
    resetLocalGameState();
    entry.reject(new Error(error));
  }else entry.resolve();
@@ -314,8 +324,6 @@ function exitToHome(messageType,search='',notice=''){
    }
  }catch(err){console.warn('Çıkış bildirimi iletilemedi',err)}
  try{
-   clearTimeout(hostRestoreRetryTimer);
-   Object.values(disconnectGraceTimers).forEach(clearTimeout);
    resetLocalGameState();
  }finally{
    // Do not let the unload handler recreate a session during navigation.
@@ -447,7 +455,7 @@ const HOST_SESSION_KEY='isimSehirHostSessionV2';
 const GUEST_SESSION_KEY='isimSehirGuestSessionV2';
 let reconnectTimer=null,reconnectAttempts=0,reconnecting=false,disconnectGraceTimers={},roomRejected=false,hostRestoreRetryTimer=null,roundTransitionTarget=0,roundTransitionLetter='';
 function persistHostSession(){
- if(leavingRoom)return;
+ if(leavingRoom||pendingEntry)return;
  if(!isHost||!roomId)return;
  try{
   const players={};Object.entries(onlinePlayers||{}).forEach(([name,p])=>{players[name]={name,host:!!p?.host,avatar:Number(p?.avatar)||0}});
@@ -576,7 +584,7 @@ function forceReconnect(){
    try{
      if(peer&&!peer.destroyed){
        if(peer.disconnected)peer.reconnect();
-       else{try{peer.destroy()}catch(e){}peer=null;connections=[];setupMultiplayer(false);}
+       else{retirePeer();connections=[];setupMultiplayer(false);}
      }else{
        peer=null;connections=[];setupMultiplayer(false);
      }
@@ -734,6 +742,24 @@ function handleVisibilityConnection(){
    }
  }
 }
+// Only retry unpublished rooms. Restoring an existing room must keep its code.
+function retryNewRoom(host,delay=300){
+ const entry=pendingEntry;
+ if(!entry||leavingRoom||!isHost||peer!==host)return;
+ clearTimeout(entry.retry);
+ retirePeer();
+ if(entry.attempts>=3){
+   settleEntry('Oda sunucusuna bağlanılamadı. Tekrar dene.');
+   return;
+ }
+ entry.retry=setTimeout(()=>{
+   if(pendingEntry!==entry||leavingRoom||!isHost)return;
+   const next=makeCode();
+   roomId=next===roomId?String(100000+(Number(next)-99999)%900000):next;
+   $('roomCode').textContent=roomId;
+   setupMultiplayer(false);
+ },delay);
+}
 function setupMultiplayer(join){
  if(leavingRoom)return;
  if(join){connectFreshToHost();return}
@@ -742,24 +768,32 @@ function setupMultiplayer(join){
  if(typeof Peer==='undefined'){if(pendingEntry){settleEntry('Bağlantı yüklenemedi. Sayfayı yenile.');return}const ns=document.getElementById('netStatus');if(ns)ns.textContent='Çevrimdışı (botlarla oynanabilir)';toast('Çok oyunculu bağlantı kütüphanesi yüklenemedi.',true);return}
  try{
   const host=peer=createPeer(roomId);
+  if(pendingEntry){
+    const entry=pendingEntry;
+    entry.attempts++;
+    if(entry.attempts<3)entry.retry=setTimeout(()=>retryNewRoom(host,0),entry.attempts===1?5000:6500);
+  }
   peer.on('open',id=>{
-    if(peer!==host)return;
-    listenForTabs();
+    if(leavingRoom||peer!==host)return;
+    try{listenForTabs()}catch(err){console.warn('Yerel sekme bağlantısı açılamadı',err)}
     onlinePlayers[me]={name:me,host:true,avatar:myAvatar};
     renderPlayers();
-    persistHostSession();
     settleEntry();
+    persistHostSession();
     setConnectionUiState('ok','🟢 Oda çevrimiçi — kodu arkadaşlarınla paylaş',false);
   });
   peer.on('connection',conn=>{
-   if(!isHost)return;
+   if(leavingRoom||peer!==host||!isHost)return;
    bindConnection(conn);
   });
   peer.on('error',err=>{
- if(peer!==host)return;
+ if(leavingRoom||peer!==host)return;
  console.warn('PeerJS:',err);
+ if(pendingEntry&&['unavailable-id','network','socket-error','socket-closed'].includes(err?.type)){
+   retryNewRoom(host);return;
+ }
  if(isHost&&err&&err.type==='unavailable-id'&&roomId){
-  if(!hostRestoreRetryTimer){hostRestoreRetryTimer=setTimeout(()=>{hostRestoreRetryTimer=null;if(!isHost||!roomId)return;try{if(peer)peer.destroy()}catch(e){}peer=null;connections=[];setupMultiplayer(false)},1800)}
+  if(!hostRestoreRetryTimer){hostRestoreRetryTimer=setTimeout(()=>{hostRestoreRetryTimer=null;if(leavingRoom||peer!==host||!isHost||!roomId)return;retirePeer();connections=[];setupMultiplayer(false)},1800)}
   setConnectionUiState('warn','🟠 Oda yeniden açılıyor...',true);return;
  }
  if(pendingEntry){settleEntry('Oda açılamadı. Bağlantını kontrol edip tekrar dene.');return}
@@ -768,7 +802,8 @@ function setupMultiplayer(join){
  toast(msg.replace('🔴 ',''),true);
 });
 peer.on('disconnected',()=>{
- if(peer!==host)return;
+ if(leavingRoom||peer!==host)return;
+ if(pendingEntry){retryNewRoom(host);return}
  setConnectionUiState('warn','🟠 Bağlantı yeniden kuruluyor...',true);
  try{peer.reconnect()}catch(e){}
 
@@ -2599,7 +2634,7 @@ function showRoundTransition(done){
   if($('room-pages')){
     window.prepareRoom=params=>new Promise((resolve,reject)=>{
       if(pendingEntry){reject(new Error('Oda hazırlanıyor...'));return}
-      pendingEntry={resolve,reject,timer:setTimeout(()=>settleEntry('Bağlantı zaman aşımına uğradı. Tekrar dene.'),20000)};
+      pendingEntry={resolve,reject,attempts:0,retry:null,timer:setTimeout(()=>settleEntry('Bağlantı zaman aşımına uğradı. Tekrar dene.'),20000)};
       bootReactLobbyBridge(params);
     });
     return;
