@@ -852,3 +852,18 @@ test('Gemini credentials stay out of request URLs and upstream errors stay priva
   const text = await res.text();
   assert.ok(!text.includes(apiKey) && !text.includes('provider diagnostic'));
 });
+
+test('Gemini fetch uses a redirect mode that Cloudflare Workers supports', async () => {
+  resetAiRuntimeState();
+  const modes = [];
+  const fetchImpl = async (url, init) => {
+    modes.push(init.redirect);
+    if (!['follow', 'manual'].includes(init.redirect)) throw new TypeError('Invalid redirect value');
+    return new Response('{}', { status: 302 });
+  };
+  const res = await handleAi(makeAiRequest({ category: 'Hayvan', letter: 'K', answer: 'Kirpi' }),
+    { GEMINI_API_KEY: 'test' }, null, { fetchImpl, edgeCache: null });
+  const body = await res.json();
+  assert.deepEqual(modes, ['manual', 'manual']);
+  assert.ok(body.attempts.every(a => a.kind === 'upstream_http' && a.status === 302));
+});

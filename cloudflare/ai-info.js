@@ -1156,6 +1156,8 @@ async function callGeminiWithFallback({
   let lastStatus = 502;
   let timedOut = false;
   const modelsTried = [];
+  // Yalnızca güvenli tanı alanları: ham hata metni, URL veya anahtar yok.
+  const attempts = [];
   let allCoolingDown = true;
 
   for (const model of MODEL_CANDIDATES) {
@@ -1182,12 +1184,16 @@ async function callGeminiWithFallback({
           {
             method: 'POST',
             headers: { 'content-type': 'application/json', 'x-goog-api-key': apiKey },
-            redirect: 'error',
+            // Workers 'error' değerini desteklemez; 3xx aşağıda !response.ok olarak reddedilir.
+            redirect: 'manual',
             body: bodyJson
           },
           attemptTimeoutMs
         ));
       } catch (err) {
+        attempts.push(err?.name === 'AbortError'
+          ? { model, kind: 'timeout' }
+          : { model, kind: 'fetch_exception', errorName: err?.name === 'TypeError' ? 'TypeError' : 'Error' });
         if (err?.name === 'AbortError') {
           timedOut = true;
           lastStatus = 504;
@@ -1216,6 +1222,7 @@ async function callGeminiWithFallback({
       }
 
       lastStatus = response.status || 502;
+      attempts.push({ model, kind: 'upstream_http', status: lastStatus });
 
       if (response.status === 429) {
         const waitMs = parseRetryAfterMs(response, MODEL_429_COOLDOWN_MS);
@@ -1247,7 +1254,8 @@ async function callGeminiWithFallback({
     status: timedOut && lastStatus === 504 ? 504 : 502,
     error: timedOut && lastStatus === 504 ? 'AI_TIMEOUT' : 'AI_REQUEST_FAILED',
     upstreamStatus: lastStatus,
-    modelsTried
+    modelsTried,
+    attempts
   };
 }
 
@@ -1381,7 +1389,8 @@ export async function handleAi(request, env, ctx = null, options = {}) {
         {
           error: outcome.error,
           upstreamStatus: outcome.upstreamStatus || outcome.status,
-          modelsTried: outcome.modelsTried || MODEL_CANDIDATES
+          modelsTried: outcome.modelsTried || MODEL_CANDIDATES,
+          attempts: outcome.attempts
         },
         outcome.status || 502,
         extraHeaders
