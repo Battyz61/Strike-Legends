@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { ArrowRight, Gamepad2, Users, Copy, Check, X } from "lucide-react"
 
-declare global { interface Window { SESLER?: { hata: () => void; sync: () => void } } }
+declare global { interface Window { prepareRoom?: (params: URLSearchParams) => Promise<void>; SESLER?: { gonder?: () => void; hata: () => void; sync: () => void } } }
 
 const avatars = [
   {"name": "Kedi", "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" role=\"img\" aria-label=\"Kedi\"><circle cx=\"32\" cy=\"32\" r=\"29\" fill=\"#F6D98A\" stroke=\"#1C2F6B\" stroke-width=\"3\"/><g fill=\"none\" stroke=\"#1C2F6B\" stroke-width=\"3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path fill=\"#FFFFFF\" d=\"M17 17l9 7q6-2 12 0l9-7v19q-2 12-15 12T17 36z\"/><circle cx=\"26\" cy=\"33\" r=\"2.6\" fill=\"#1C2F6B\" stroke=\"none\"/><circle cx=\"38\" cy=\"33\" r=\"2.6\" fill=\"#1C2F6B\" stroke=\"none\"/><path d=\"M29 40q3 3 6 0M9 36l9 1M55 36l-9 1\"/></g></svg>"},
@@ -13,11 +13,60 @@ const avatars = [
   {"name": "Çay", "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" role=\"img\" aria-label=\"Çay\"><circle cx=\"32\" cy=\"32\" r=\"29\" fill=\"#F8CFA0\" stroke=\"#1C2F6B\" stroke-width=\"3\"/><g fill=\"none\" stroke=\"#1C2F6B\" stroke-width=\"3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path fill=\"#C2472F\" d=\"M22 24h20q-8 10 0 22H22q8-12 0-22z\"/><path d=\"M15 50h34M28 18q-4-4 0-8M37 18q-4-4 0-8\"/></g></svg>"},
   {"name": "Kalem", "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" role=\"img\" aria-label=\"Kalem\"><circle cx=\"32\" cy=\"32\" r=\"29\" fill=\"#F4E27A\" stroke=\"#1C2F6B\" stroke-width=\"3\"/><g fill=\"none\" stroke=\"#1C2F6B\" stroke-width=\"3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path fill=\"#FFFFFF\" d=\"M18 46l3-11 22-22 9 9-22 22z\"/><path d=\"M37 19l9 9M21 35l9 9\"/><circle cx=\"19\" cy=\"45\" r=\"2.6\" fill=\"#1C2F6B\" stroke=\"none\"/></g></svg>"}
 ]
-function goToGame(mode: "create" | "join", name: string, code?: string, avatarIndex = 0, settings?: {duration:string;wheel:string;playerLimit:string;roundLimit:string}) {
+function roomParams(mode: "create" | "join", name: string, code?: string, avatarIndex = 0, settings?: {duration:string;wheel:string;playerLimit:string;roundLimit:string}) {
   const params = new URLSearchParams({ mode, name: name.trim() || "Oyuncu", avatar: String(avatarIndex) })
   if (mode === "join" && code) params.set("code", code.replace(/\s/g, ""))
   if (mode === "create" && settings) Object.entries(settings).forEach(([key,value]) => params.set(key,value))
-  window.location.href = new URL(`/oyun?${params.toString()}`, window.location.href).href
+  return params
+}
+
+// Isolate the turning sheet so the lobby's styles and fixed footer are never transformed.
+function revealRoom() {
+  const menu = document.getElementById("root")!
+  const pages = document.getElementById("room-pages")!
+  const theme = document.getElementById("notebook-theme") as HTMLStyleElement
+  const sheet = document.createElement("div")
+  sheet.inert = true
+  sheet.style.cssText = "position:fixed;inset:0;z-index:10000;overflow:hidden;transform-origin:left center;pointer-events:none;background:#fbfaf4"
+  const shadow = sheet.attachShadow({mode:"closed"})
+  const styles = document.createElement("style")
+  // Freeze the current menu, including filled inputs and the mobile scroll offset.
+  const menuStyles = Array.from(document.styleSheets).filter(s =>
+    s.ownerNode !== theme && (!s.href || new URL(s.href).origin === location.origin))
+  styles.textContent = menuStyles.map(s => {
+    try { return Array.from(s.cssRules, r => r.cssText).join("\n") } catch { return "" }
+  }).join("\n")
+    .replaceAll(":root",":host") + "\n:host{font-size:18px} body{margin:0}"
+  const copy = document.createElement("body")
+  copy.append(menu.cloneNode(true))
+  const settings = menu.querySelectorAll("select")
+  copy.querySelectorAll("select").forEach((select,i) => {select.selectedIndex = settings[i].selectedIndex})
+  copy.style.marginTop = -window.scrollY + "px"
+  shadow.append(styles,copy)
+  document.body.append(sheet)
+  menu.hidden = true
+  menuStyles.forEach(s => {s.disabled = true})
+  theme.media = "all"
+  pages.hidden = false
+  pages.inert = true
+  history.replaceState(null,"","/oyun")
+  window.scrollTo(0,0)
+  const finish = () => {
+    sheet.remove()
+    pages.inert = false
+    window.scrollTo(0,0)
+  }
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches
+  try { window.SESLER?.gonder?.() } catch { /* Audio may be unavailable on mobile. */ }
+  if (!sheet.animate) {finish();return}
+  try {
+    const turn = sheet.animate(reduced ? [{opacity:1},{opacity:0}] : [
+    {transform:"perspective(1800px) rotateY(0deg)",boxShadow:"0 0 0 transparent"},
+    {transform:"perspective(1800px) rotateY(-48deg)",boxShadow:"12px 0 26px #1c2f6b44",offset:0.58},
+    {transform:"perspective(1800px) rotateY(-90deg)",boxShadow:"0 0 0 transparent"}
+  ], {duration:reduced ? 130 : 500,easing:"cubic-bezier(.42,0,.32,1)",fill:"forwards"})
+    turn.finished.then(finish,finish)
+  } catch { finish() }
 }
 
 export default function App() {
@@ -58,19 +107,40 @@ export default function App() {
     if (recentName) setter(recentName)
   }
 
-  const create = () => {
+  const busy = useRef(false)
+  const [pending,setPending] = useState<"create"|"join"|null>(null)
+  const [errorMode,setErrorMode] = useState<"create"|"join">("join")
+  const enterRoom = async (mode: "create"|"join", params: URLSearchParams) => {
+    if (busy.current) return
+    busy.current = true
     setError("")
-    goToGame("create", hostName, undefined, avatar, {duration,wheel,playerLimit,roundLimit})
+    setErrorMode(mode)
+    setPending(mode)
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+    try {
+      if (!window.prepareRoom) throw new Error("Oda yüklenemedi. Sayfayı yenile.")
+      await window.prepareRoom(params)
+    } catch (e) {
+      busy.current = false
+      setPending(null)
+      setError(e instanceof Error ? e.message : "Odaya girilemedi. Tekrar dene.")
+      window.SESLER?.hata()
+      return
+    }
+    revealRoom()
   }
+  const create = () => enterRoom("create",roomParams("create", hostName, undefined, avatar, {duration,wheel,playerLimit,roundLimit}))
 
   const join = () => {
+    if (busy.current) return
+    setErrorMode("join")
     const code = joinCode.trim()
     if (!/^\d{6}$/.test(code)) {
       setError("6 haneli oda kodunu gir.")
       window.SESLER?.hata()
       return
     }
-    goToGame("join", guestName, code, avatar)
+    enterRoom("join",roomParams("join", guestName, code, avatar))
   }
 
   const avatarPicker = () => (
@@ -87,7 +157,7 @@ export default function App() {
   )
 
   return (
-    <main className="notebook-menu">
+    <main className="notebook-menu" inert={!!pending} aria-busy={!!pending}>
       <header className="notebook-heading">
         <h1>İsim Şehir</h1>
         <button type="button" className="recent-name" data-sound-toggle ref={el=>{if(el)window.SESLER?.sync()}} aria-label="Sesi Kapat">🔊</button>
@@ -121,7 +191,8 @@ export default function App() {
               </label>
             ))}
           </div>
-          <button className="paper-button primary" onClick={create}>Oda Oluştur <ArrowRight size={19}/></button>
+          {error && errorMode==="create" && <p role="alert" className="paper-error">{error}</p>}
+          <button className="paper-button primary" disabled={!!pending} onClick={create}>{pending==="create" ? "Oda hazırlanıyor..." : <>Oda Oluştur <ArrowRight size={19}/></>}</button>
         </div>
         <div className={"join-column "+(!joining?"mobile-hidden":"")}>
           <div className="paper-card">
@@ -134,8 +205,8 @@ export default function App() {
             <input id="notebook-code" className="code-field" value={joinCode} onChange={e=>setJoinCode(e.target.value.replace(/\D/g,"").slice(0,6))}
               onKeyDown={e=>e.key==="Enter"&&join()} inputMode="numeric" placeholder="6 haneli kod"/>
             {avatarPicker()}
-            {error&&<p role="alert" className="paper-error">{error}</p>}
-            <button className="paper-button" onClick={join}>Odaya Katıl <ArrowRight size={19}/></button>
+            {error && errorMode==="join" && <p role="alert" className="paper-error">{error}</p>}
+            <button className="paper-button" disabled={!!pending} onClick={join}>{pending==="join" ? "Oda hazırlanıyor..." : <>Odaya Katıl <ArrowRight size={19}/></>}</button>
           </div>
           <aside className="paper-card scoring-card">
             <h2>Puanlama</h2>
