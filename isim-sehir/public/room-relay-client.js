@@ -14,7 +14,7 @@
   }
   class RoomPeer extends Events {
     constructor(id){
-      super();this.id=String(id);this.destroyed=false;this.disconnected=false;this.links=new Map();this.socket=null;
+      super();this.id=String(id);this.destroyed=false;this.disconnected=false;this.links=new Map();this.socket=null;this.lastSeen=Date.now();
       this.isHost=/^\d{6}$/.test(this.id);
       if(this.isHost) queueMicrotask(()=>{if(!this.destroyed)this._hostSocket()});
       else queueMicrotask(()=>{if(!this.destroyed)this.emit('open',this.id)});
@@ -28,11 +28,12 @@
     }
     _hostSocket(){
       if(this.destroyed||this.socket?.readyState===WebSocket.OPEN||this.socket?.readyState===WebSocket.CONNECTING)return;
-      const ws=this.socket=new WebSocket(this._url(this.id));
+      const ws=this.socket=new WebSocket(this._url(this.id));this.lastSeen=Date.now();
       this.disconnected=false;
       ws.addEventListener('open',()=>{if(this.socket===ws&&!this.destroyed)this._send(ws,{type:'hello',role:'host',token:this._token()})});
       ws.addEventListener('message',e=>{
         if(this.destroyed||this.socket!==ws)return;
+        this.lastSeen=Date.now();if(e.data==="pong")return;
         let m;try{m=JSON.parse(e.data)}catch{return}
         if(m.type==='ready'){this.disconnected=false;this.emit('open',this.id)}
         else if(m.type==='error')this.emit('error',{type:m.errorType,message:m.message});
@@ -53,12 +54,13 @@
     }
     connect(room){
       if(this.destroyed||this.isHost||!/^\d{6}$/.test(String(room)))return null;
-      const ws=this.socket=new WebSocket(this._url(room));
+      const ws=this.socket=new WebSocket(this._url(room));this.lastSeen=Date.now();
       const link=new Link(String(room),data=>this._send(ws,{type:'data',data}),()=>ws.close(1000,'Guest left'));
       this.links.set(String(room),link);
       ws.addEventListener('open',()=>{if(!this.destroyed)this._send(ws,{type:'hello',role:'guest'})});
       ws.addEventListener('message',e=>{
-        if(this.destroyed)return;
+        if(this.destroyed||this.socket!==ws)return;
+        this.lastSeen=Date.now();if(e.data==="pong")return;
         let m;try{m=JSON.parse(e.data)}catch{return}
         if(m.type==='ready')link.ready();
         else if(m.type==='data'&&link.open)link.emit('data',m.data);
@@ -71,6 +73,11 @@
       });
       ws.addEventListener('close',()=>{if(!this.destroyed)link.lost()});
       return link;
+    }
+    heartbeat(){
+      if(this.destroyed||!this.socket||this.socket.readyState===WebSocket.CONNECTING)return true;
+      if(this.socket.readyState!==WebSocket.OPEN||Date.now()-this.lastSeen>25000)return false;
+      try{this.socket.send('ping');return true}catch{return false}
     }
     reconnect(){if(this.isHost)this._hostSocket()}
     destroy(){

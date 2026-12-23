@@ -1,6 +1,6 @@
 // Defter temalı sesler (Web Audio, dosya gerekmez). Kullanım: SESLER.sayfa()
 window.SESLER = (() => {
-  let ctx, master, unlocked = false, muted = false, lastWheel = -Infinity;
+  let ctx, master, unlocked = false, muted = false, lastWheel = -Infinity, primedContext = null;
   const active = new Set();
   try { muted = localStorage.getItem("isimSehirMuted") === "true"; } catch {}
   const unlock = () => {
@@ -15,6 +15,15 @@ window.SESLER = (() => {
         master.connect(ctx.destination);
       }
       unlocked = true;
+      // iOS Safari may require a real source started within the trusted touch.
+      if (primedContext !== ctx || ctx.state === "interrupted") {
+        const silent = ctx.createBufferSource();
+        silent.buffer = ctx.createBuffer(1, 1, ctx.sampleRate);
+        silent.connect(master);
+        silent.onended = () => { try { silent.disconnect(); } catch {} };
+        silent.start(0);
+        primedContext = ctx;
+      }
       if (ctx.state !== "running") Promise.resolve(ctx.resume()).catch(() => {});
     } catch {}
   };
@@ -110,6 +119,7 @@ window.SESLER = (() => {
     } else guarded.dokun();
   }, true);
   document.addEventListener("DOMContentLoaded", sync, { once: true });
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && unlocked && !muted) unlock(); });
   window.addEventListener("storage", e => {
     if (e.key === "isimSehirMuted") setMuted(e.newValue === "true");
   });

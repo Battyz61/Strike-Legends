@@ -50,7 +50,7 @@ test('client adapter maps host and guest ready/message/close to existing peer AP
     static OPEN=1;static CONNECTING=0;
     static sockets=[];
     constructor(url){super();this.url=url;this.readyState=0;this.sent=[];FakeWS.sockets.push(this)}
-    send(raw){this.sent.push(JSON.parse(raw))}
+    send(raw){this.sent.push(raw==='ping'?raw:JSON.parse(raw))}
     start(){this.readyState=1;this.dispatchEvent(new Event('open'))}
     message(value){this.dispatchEvent(new MessageEvent('message',{data:JSON.stringify(value)}))}
     close(){this.readyState=3;this.dispatchEvent(new Event('close'))}
@@ -67,6 +67,9 @@ test('client adapter maps host and guest ready/message/close to existing peer AP
   h.message({type:'join',id:'p1'});assert.equal(link.open,true);
   h.message({type:'data',id:'p1',data:{type:'join',name:'A'}});assert.equal(received.name,'A');
   link.send({type:'roomState',roomId:'123456'});assert.equal(h.sent.at(-1).id,'p1');
+  assert.equal(host.heartbeat(),true);assert.equal(h.sent.at(-1),'ping');
+  host.lastSeen=Date.now()-26000;assert.equal(host.heartbeat(),false);
+  h.dispatchEvent(new MessageEvent('message',{data:'pong'}));assert.equal(host.heartbeat(),true);
   const guest=new Peer('p123');let gc,err;
   guest.on('open',()=>{gc=guest.connect('123456')});guest.on('error',e=>err=e);
   await Promise.resolve();const g=FakeWS.sockets[1];g.start();assert.equal(g.sent[0].role,'guest');
