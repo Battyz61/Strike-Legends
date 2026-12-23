@@ -7,6 +7,7 @@ const { chromium } = require("playwright"),
   const { hostname } = new URL(base);
   if (
     !["127.0.0.1", "localhost"].includes(hostname) &&
+    base !== "https://isim-sehir-preview.batuhantysz.workers.dev/" &&
     !hostname.startsWith("isim-sehir-ws-preview.")
   )
     throw new Error("Use an isolated preview");

@@ -1,0 +1,21 @@
+name: Windows preview wheel
+on:
+  push:
+    branches: [dot/websocket-room-prototype]
+    paths: ['tests/wheel-browser.cjs', '.github/workflows/preview-wheel.yml']
+permissions:
+  contents: read
+jobs:
+  wheel:
+    runs-on: windows-latest
+    timeout-minutes: 6
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chrome, msedge]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: npm install --prefix tests --no-save --ignore-scripts playwright@1.56.1
+      - run: node tests/wheel-browser.cjs ${{ matrix.browser }}
