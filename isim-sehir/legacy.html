@@ -502,7 +502,7 @@ function persistGuestSession(){
  try{
   sessionStorage.setItem(GUEST_SESSION_KEY,JSON.stringify({
    savedAt:Date.now(),roomId,me,myAvatar,letterNow,cats:[...cats],round,totalRounds,roundDeadline,gameFinished:!!gameFinished,
-   netAnswers,netVotes,submittedPlayers,votingDone,netScores,myScore,lastVotingResult,seconds,roundState:roundState?{phase:roundState.phase}:null,
+   bots:botRoster(),netAnswers,netVotes,submittedPlayers,votingDone,netScores,myScore,lastVotingResult,seconds,roundState:roundState?{phase:roundState.phase}:null,
    settings:currentGameSettings()
   }));
  }catch(e){}
@@ -516,6 +516,7 @@ function restoreGuestSession(){
  letterNow=data.letterNow||'';round=Number(data.round)||1;totalRounds=Number(data.totalRounds)||5;roundDeadline=Number(data.roundDeadline)||0;gameFinished=!!data.gameFinished;
  cats=Array.isArray(data.cats)&&data.cats.length?[...data.cats]:cats;
  netAnswers=data.netAnswers||{};netVotes=data.netVotes||{};submittedPlayers=data.submittedPlayers||{};votingDone=data.votingDone||{};netScores=data.netScores||{};lastVotingResult=data.lastVotingResult||null;
+ applyBotRoster(data.bots);
  myScore=Number(data.myScore)||0;roundState=data.roundState?{token:++roundToken,phase:data.roundState.phase}:(gameFinished?{token:++roundToken,phase:'results'}:null);
  applyGameSettings(data.settings||{});
  setActiveScreen('room');
@@ -829,13 +830,20 @@ peer.on('disconnected',()=>{
 
  }catch(err){settleEntry('Oda bağlantısı başlatılamadı.');console.error(err);toast('Çok oyunculu bağlantı başlatılamadı.',true)}
 }
+function botRoster(){return bots.map(b=>({name:b.name,avatar:Number(b.avatar)||0,score:Number(b.score)||0}));}
+function applyBotRoster(roster){
+ if(isHost||!Array.isArray(roster))return;
+ bots=roster.map(b=>({name:b.name,avatar:Number(b.avatar)||0,score:Number(b.score)||0,answers:netAnswers[b.name]||[]}));
+}
 function playerSnapshot(){
  return {
   players:Object.keys(onlinePlayers),
+  bots:botRoster(),
   avatars:Object.fromEntries(Object.entries(onlinePlayers).map(([n,p])=>[n,Number(p.avatar)||0]))
  };
 }
-function applyPlayerSnapshot(players,avatars={}){
+function applyPlayerSnapshot(players,avatars={},roster){
+ applyBotRoster(roster);
  const list=new Set(Array.isArray(players)?players:[]);
  if(!isHost&&Object.keys(onlinePlayers).length&&[...list].some(n=>n!==me&&!onlinePlayers[n]))playUiSound('katil');
  Object.keys(onlinePlayers).forEach(n=>{if(!list.has(n))delete onlinePlayers[n]});
@@ -976,7 +984,7 @@ function bindConnection(conn){
    if(data.type==='join'&&isHost){
      const limit=Number($('playerLimit')?.value||4);
      const existingName=String(data.name||'Oyuncu').trim().slice(0,18)||'Oyuncu';
-     if(Object.keys(onlinePlayers).length>=limit&&!onlinePlayers[existingName]){
+     if(Object.keys(onlinePlayers).length+bots.length>=limit&&!Object.hasOwn(onlinePlayers,existingName)){
        if(conn.open)conn.send({type:'roomFull',limit});
        try{conn.close()}catch(e){}
        return;
@@ -986,7 +994,7 @@ function bindConnection(conn){
      const existingPlayer=Object.hasOwn(onlinePlayers,baseName)?onlinePlayers[baseName]:null;
      // Never replace the host slot just because a guest uses the same name.
      const isReconnect=!!existingPlayer&&!existingPlayer.host&&(!existingPlayer.conn?.open||existingPlayer.conn===conn);
-     if(Object.keys(onlinePlayers).length>=limit&&!isReconnect){
+     if(Object.keys(onlinePlayers).length+bots.length>=limit&&!isReconnect){
        if(conn.open)conn.send({type:'roomFull',limit});
        try{conn.close()}catch(e){}
        return;
@@ -1000,7 +1008,7 @@ function bindConnection(conn){
 
      if(!isReconnect){
        let suffix=2;
-       while(onlinePlayers[assignedName]){
+       while(Object.hasOwn(onlinePlayers,assignedName)||bots.some(b=>b.name===assignedName)){
          assignedName=baseName+' '+suffix++;
          if(assignedName.length>18)assignedName=(baseName.slice(0,Math.max(1,18-(String(suffix).length+1)))+' '+suffix);
        }
@@ -1013,7 +1021,7 @@ function bindConnection(conn){
      if(assignedName!==baseName&&conn.open)conn.send({type:'nameAssigned',name:assignedName});
      conn.send({type:'roomState',...playerSnapshot(),roomId,cats:[...cats],totalRounds,...currentGameSettings()});
 
-     broadcast({type:'players',players:Object.keys(onlinePlayers),avatars:Object.fromEntries(Object.entries(onlinePlayers).map(([n,p])=>[n,Number(p.avatar)||0]))});
+     broadcast({type:'players',...playerSnapshot()});
      // Send the current game snapshot immediately after a reconnect so the
      // player can resume the round instead of only reappearing in the lobby.
      if(round>0){
@@ -1046,7 +1054,7 @@ function bindConnection(conn){
      conn.admitted=true;reconnecting=false;reconnectAttempts=0;
      setConnectionUiState('ok','🟢 Odaya bağlandın',false);
      flushNetQueue();
-     applyPlayerSnapshot(data.players,data.avatars);
+     applyPlayerSnapshot(data.players,data.avatars,data.bots);
      if(Array.isArray(data.cats)&&data.cats.length)cats=[...data.cats];
      if(Array.isArray(data.letters)&&data.letters.length)selectedLetters=playableLetters(data.letters);
      if(typeof updateHostControlsVisibility==='function')updateHostControlsVisibility();
@@ -1054,13 +1062,14 @@ function bindConnection(conn){
      renderPlayers();
      settleEntry();persistGuestSession();
    }else if(data.type==='gameSettings'&&!isHost){
-     applyGameSettings(data);
+     applyBotRoster(data.bots);
+     applyGameSettings(data);renderPlayers();
      const rsel=$('roundLimit');if(rsel)rsel.classList.add('synced');
      const dsel=$('durationSelect');if(dsel)dsel.classList.add('synced');
      const wsel=$('wheelSelect');if(wsel)wsel.classList.add('synced');
      const plsel=$('playerLimit');if(plsel)plsel.classList.add('synced');
    }else if(data.type==='players'&&!isHost){
-     applyPlayerSnapshot(data.players,data.avatars);
+     applyPlayerSnapshot(data.players,data.avatars,data.bots);
      renderPlayers();
    }else if(data.type==='answers'&&isHost){
      if(Number(data.round)!==round)return;
@@ -1086,12 +1095,12 @@ function bindConnection(conn){
    }else if(data.type==='answerAck'&&!isHost){
      if(Number(data.round)!==round)return;
      if(data.answers)Object.assign(netAnswers,data.answers);
-     if(data.players)applyPlayerSnapshot(data.players,data.avatars);
+     if(data.players)applyPlayerSnapshot(data.players,data.avatars,data.bots);
      if(data.submitted)Object.assign(submittedPlayers,data.submitted);
      persistGuestSession();
      // ACK confirms receipt only. The host alone decides when voting starts.
      updateSubmissionStatus();
-     $('status').textContent='✅ Host cevabını aldı. Diğer oyuncular bekleniyor...';
+     if(roundState?.phase==='waiting-players')$('status').textContent='✅ Host cevabını aldı. Diğer oyuncular bekleniyor...';
    }else if(data.type==='votingDone'&&isHost){
      if(roundState?.phase!=='voting'||onlinePlayers[data.player]?.conn!==conn)return;
      if(Number(data.round)!==round)return;
@@ -1108,7 +1117,7 @@ function bindConnection(conn){
      persistGuestSession();
      if(typeof updateVotingProgressDisplay==='function')updateVotingProgressDisplay();
    }else if(data.type==='vote'&&isHost){
-     if(roundState?.phase!=='voting'||onlinePlayers[data.voter]?.conn!==conn)return;
+     if(roundState?.phase!=='voting'||onlinePlayers[data.voter]?.conn!==conn||votingDone[data.voter])return;
      if(Number(data.round)!==round)return;
      registerNetworkVote(data.voter,data.answer,data.cat,!!data.correct,data.owner);
    }else if(data.type==='voteUpdate'&&!isHost){
@@ -1136,7 +1145,7 @@ function bindConnection(conn){
      if(Number(data.round)>round&&!data.letter)return;
      round=Number(data.round)||round;if(data.letter)letterNow=data.letter;if(Array.isArray(data.cats)&&data.cats.length)cats=[...data.cats];
      Object.assign(netAnswers,data.answers||{});
-     applyPlayerSnapshot(data.players,data.avatars);
+     applyPlayerSnapshot(data.players,data.avatars,data.bots);
      Object.assign(submittedPlayers,data.submitted||{});
      persistGuestSession();
      // Reconnect packets carry the authoritative voting state. Preserve it
@@ -1175,7 +1184,7 @@ function bindConnection(conn){
      if(target===round&&['voting','results'].includes(roundState?.phase))return;
      const remaining=Math.max(0,Number(data.remaining)||0);
      round=target;letterNow=data.letter;if(Array.isArray(data.cats)&&data.cats.length)cats=[...data.cats];
-     if(data.players)applyPlayerSnapshot(data.players,data.avatars);
+     if(data.players)applyPlayerSnapshot(data.players,data.avatars,data.bots);
      netAnswers={...(data.answers||{})};submittedPlayers={...(data.submitted||{})};
      if(submittedPlayers[me]===true){
        if(!alreadySubmitted){
@@ -1244,6 +1253,7 @@ function bindConnection(conn){
      showFinalResults(false);
      persistGuestSession();
    }else if(data.type==='start'&&!isHost){
+     applyBotRoster(data.bots);
      usedLetters=[];
      applyGameSettings(data);
      totalRounds=Number(data.totalRounds)||5;
@@ -1301,7 +1311,7 @@ function openVotingForEveryone(){
  votingOpenedRound=round;
  roundState.phase='voting';
  showVoting();
- if(isHost)broadcast({type:'answersReady',round,answers:netAnswers,players:Object.keys(onlinePlayers),submitted:submittedPlayers,votingDone, votes:netVotes, avatars:Object.fromEntries(Object.entries(onlinePlayers).map(([n,p])=>[n,Number(p.avatar)||0]))});
+ if(isHost)broadcast({type:'answersReady',round,answers:netAnswers,submitted:submittedPlayers,votingDone,votes:netVotes,...playerSnapshot()});
 }
 function updateSubmissionStatus(){
  const names=Object.keys(onlinePlayers);
@@ -1377,9 +1387,10 @@ function addBot(){
  const limit=Number($('playerLimit')?.value||4);
  const humanCount=Object.keys(onlinePlayers).length||1;
  if(humanCount+bots.length>=limit){toast('Oyuncu limiti dolu.',true);return}
- const nextNum=bots.reduce((m,b)=>{const n=Number(String(b.name||'').replace(/[^0-9]+/g,''));return Number.isFinite(n)?Math.max(m,n):m;},0)+1;
+ let nextNum=bots.reduce((m,b)=>{const n=Number(String(b.name||'').replace(/[^0-9]+/g,''));return Number.isFinite(n)?Math.max(m,n):m;},0)+1;
+ while(Object.hasOwn(onlinePlayers,'Bot '+nextNum))nextNum++;
  bots.push({name:'Bot '+nextNum,score:0,answers:[],avatar:(bots.length+4)%AVATARS.length});
- renderPlayers();toast('🤖 Test botu eklendi')
+ renderPlayers();broadcast({type:'players',...playerSnapshot()});persistHostSession();toast('🤖 Test botu eklendi')
 }
 function removeBot(index){
  if(!isHost)return;
@@ -1387,7 +1398,7 @@ function removeBot(index){
  if(!Number.isInteger(idx)||idx<0||idx>=bots.length)return;
  const [removed]=bots.splice(idx,1);
  if(removed){delete netAnswers[removed.name];delete submittedPlayers[removed.name];delete votingDone[removed.name];}
- renderPlayers();
+ renderPlayers();broadcast({type:'players',...playerSnapshot()});persistHostSession();
  toast('🗑️ '+(removed?.name||'Bot')+' kaldırıldı');
 }
 function kickPlayer(targetName){
@@ -1469,7 +1480,7 @@ function applyGameSettings(data){
 function broadcastGameSettings(){
  if(!isHost)return;
  const s=currentGameSettings();
- broadcast({type:'gameSettings',...s,cats:[...cats],letters:[...selectedLetters]});
+ broadcast({type:'gameSettings',...s,cats:[...cats],letters:[...selectedLetters],bots:botRoster()});persistHostSession();
 }
 function markSubmittedButton(label,waiting=false){
  const btn=$('finishBtn');if(!btn)return;
@@ -1495,7 +1506,7 @@ function startGame(){
  usedLetters=[];totalRounds=settings.totalRounds;round=1;gameFinished=false;myScore=0;netScores={[me]:0};bots.forEach(b=>{b.score=0;netScores[b.name]=0});$('myScore').textContent='0';
  setActiveScreen('game');$('startBtn').classList.add('hidden');$('botBtn').classList.add('hidden');
  focusWheelOnScreen();
- if(isHost){broadcast({type:'start',...settings,cats,scores:netScores,letters:[...selectedLetters]});newRound(null,true)}
+ if(isHost){broadcast({type:'start',...settings,cats,scores:netScores,letters:[...selectedLetters],bots:botRoster()});newRound(null,true)}
 }
 function updateTimerHud(){
  const duration=Math.max(1,selectedDuration());
@@ -1876,7 +1887,7 @@ function canonicalAnswerOwner(row){
  const raw=row?.dataset?.owner||'';
  if(raw==='me')return me;
  if(raw.startsWith('human:'))return raw.slice(6);
- if(raw.startsWith('bot'))return 'Bot '+(Number(raw.slice(3))+1);
+ if(raw.startsWith('bot'))return bots[Number(raw.slice(3))]?.name||row.dataset.answer;
  return raw;
 }
 function localAnswerOwner(canonical){
@@ -2090,7 +2101,7 @@ async function toggleAiInfo(btn){
  }
 }
 function voteRow(owner,x,empty=false){
- const answerOwner=owner==='me'?me:owner.startsWith('bot')?'Bot '+(parseInt(owner.replace('bot',''),10)+1):owner.startsWith('human:')?owner.slice(6):owner;
+ const answerOwner=owner==='me'?me:owner.startsWith('bot')?(bots[Number(owner.slice(3))]?.name||'Bot '+(Number(owner.slice(3))+1)):owner.startsWith('human:')?owner.slice(6):owner;
  const isMine=owner==='me'; const ownerAvatar=isMine?myAvatar:(owner.startsWith('bot')?(bots[Number(owner.replace('bot',''))]?.avatar??((Number(owner.replace('bot',''))+4)%AVATARS.length)):avatarIdFor(answerOwner));
  const cleanVal=String(x?.val||'').trim();
  const isEmptyAnswer=empty||!cleanVal||cleanVal==='Cevap yok';
@@ -2100,7 +2111,7 @@ function voteRow(owner,x,empty=false){
  }
  const voterButtons=['no','yes'].map(v=>'<button type="button" class="vote-circle '+v+'" data-vote-action="'+v+'" aria-pressed="false" aria-label="'+esc(answerOwner+' · '+(v==='yes'?'Kabul':'Ret'))+'"><span aria-hidden="true">'+(v==='yes'?'✓':'✕')+'</span><span class="vote-count" hidden aria-hidden="true"></span></button>').join('');
  let botVotes='';
- bots.forEach((b,bi)=>{if(owner==='bot'+bi)return;const val=remoteVotes['Bot '+(bi+1)+'|'+answerOwner+'|'+x.cat];botVotes+='<span class="player-vote bot-vote '+(val?'':'pending')+'" data-voter="Bot '+(bi+1)+'" style="'+(val?'display:inline-flex':'')+'"></span>'});
+ bots.forEach((b,bi)=>{if(owner==='bot'+bi)return;const val=remoteVotes[b.name+'|'+answerOwner+'|'+x.cat];botVotes+='<span class="player-vote bot-vote '+(val?'':'pending')+'" data-voter="'+esc(b.name)+'" style="'+(val?'display:inline-flex':'')+'"></span>'});
  let humanVotes='';
  Object.keys(onlinePlayers).filter(n=>n!==me).forEach(n=>{const val=remoteVotes[n+'|'+owner+'|'+x.cat]||remoteVotes[n+'|'+answerOwner+'|'+x.cat];humanVotes+='<span class="player-vote remote-vote '+(val?'':'pending')+'" data-voter="'+esc(n)+'" style="'+(val?'display:inline-flex':'')+'"></span>'});
  const ownBadge=isMine?'<span class="own-answer-label">Sen</span>':'';
@@ -2121,7 +2132,7 @@ function showVoting(sync=null){
  votedCount=0;localVotes={};netVotes=Object.assign({},syncedVotes);votingDone=Object.assign({},syncedDone);remoteVotes=Object.assign({},syncedVotes);
  const mine=netAnswers[me]||[...$('answers').querySelectorAll('input')].map(i=>({cat:i.dataset.cat,val:i.value.trim()}));
  if(!netAnswers[me])netAnswers[me]=mine;
- bots.forEach(b=>{if(!netAnswers[b.name]){b.answers=botAnswers();b.votes={};netAnswers[b.name]=b.answers}});
+ if(isHost)bots.forEach(b=>{if(!netAnswers[b.name]){b.answers=botAnswers();b.votes={};netAnswers[b.name]=b.answers}});
  const humanPlayers=Object.keys(onlinePlayers).filter(n=>n!==me&&!bots.some(b=>b.name===n));
  const playerNames=[...new Set([...Object.keys(netAnswers),...humanPlayers])];
  const gameEl=$('game');if(gameEl){gameEl.classList.add('voting-phase');gameEl.classList.remove('round-phase','results-phase');}
@@ -2206,7 +2217,7 @@ function revealBotVotes(){
    const owner=row.dataset.owner;
    const ownerIndex=owner.startsWith('bot')?Number(owner.replace('bot','')):-1;
    const voterName=x.dataset.voter||'Bot 1';
-   const voterIndex=Math.max(0,Number(voterName.replace(/[^0-9]/g,''))-1);
+   const voterIndex=Math.max(0,bots.findIndex(b=>b.name===voterName));
    const cat=row.closest('.vote-category')?.querySelector('.vote-category-title')?.textContent?.replace(letterNow+' ile ','')||'';
    const answer=row.querySelector('.vote-value')?.textContent||'';
    const yes=botVoteDecision(answer,cat,voterIndex,ownerIndex);
@@ -2471,6 +2482,7 @@ function showResults(gains,details=[],scoresOverride=null){playUiSound('puan');
  const secondOpponent=opponents[0]||{name:me,score:myScore};
  const gap=Math.abs(Number(myScore)-Number(secondOpponent.score||0));
  const iAmLeader=leader.name===me;
+ const tiedForLead=cumulative.filter(p=>p.score===leader.score).length>1&&Number(myScore)===leader.score;
  const myDetails=details.filter(d=>d.owner===me);
  const detailHtml=myDetails.map((d,di)=>{
    const points=Number(d.points||0),yes=Number(d.yes||0),no=Number(d.no||0);
@@ -2487,7 +2499,7 @@ function showResults(gains,details=[],scoresOverride=null){playUiSound('puan');
  let html='<div class="result-panel"><div class="result-hero"><div class="result-kicker">TUR '+round+' TAMAMLANDI</div><div class="result-score-row"><div class="big-score">+'+formatPoints(gains[me]||0)+'</div><span class="score-pill">TUR PUANI</span></div><div class="result-sub">Toplam puanın <b>'+formatPoints(scores[me]??myScore??0)+'</b></div><div class="score-rules"><span>✨ Benzersiz doğru: <b>10</b></span><span>👥 Aynı cevap: <b>puan bölünür</b></span></div></div><div class="round-details"><div class="detail-head"><div><div class="detail-kicker">TUR DETAYLARI</div><div class="detail-title">Cevapların</div></div><span class="detail-total">'+myDetails.length+' kategori</span></div><div class="answer-results-grid">'+detailHtml+'</div></div><div class="leaderboard">'+list.map((x,i)=>'<div class="leader-row"><div class="rank">'+(list.findIndex(entry=>entry[1]===x[1])+1)+'</div><div class="leader-avatar">'+avatarSvg(leaderboardAvatarId(x[0]))+'</div><div class="leader-name">'+esc(x[0])+'</div><div class="leader-gain">+'+x[1]+'</div></div>').join('')+'</div></div><footer class="result-actions">'+(isHost?(round>=totalRounds?'<button class="btn result-next" onclick="nextRound(event)">Finali Gör <span class="button-arrow">→</span></button>':'<button class="btn result-next" onclick="nextRound(event)">Sonraki Tur ('+(round+1)+'/'+totalRounds+') <span class="button-arrow">→</span></button>'):(round>=totalRounds?'<button class="btn result-next guest-nudge" onclick="nextRound(event)">🏆 Final Sonuçları Bekleniyor · Dürt 👉</button>':'<button class="btn result-next guest-nudge" onclick="nextRound(event)">⏳ Host Başlatıyor · Dürt 👉</button>'))+'</footer>';
  $('answers').innerHTML=html;mountResultDock();
  const roomParticipants=new Set([...Object.keys(onlinePlayers),...bots.map(b=>b.name),me].filter(Boolean));
- $('status').textContent=roomParticipants.size<=1?'':iAmLeader?'🔥 Lider sensin · 2. oyuncuyla fark: '+formatPoints(gap)+' puan':'📊 Lider: '+esc(leader.name)+' · Liderle fark: '+formatPoints(Math.abs(Number(leader.score||0)-Number(myScore)))+' puan';
+ $('status').textContent=roomParticipants.size<=1?'':tiedForLead?'Birinciliği paylaşıyorsun · '+formatPoints(myScore)+' puan':iAmLeader?'🔥 Lider sensin · 2. oyuncuyla fark: '+formatPoints(gap)+' puan':'📊 Lider: '+esc(leader.name)+' · Liderle fark: '+formatPoints(Math.abs(Number(leader.score||0)-Number(myScore)))+' puan';
  const myRoundGain=Number(gains[me]||0);
  renderLeaderScore(scores);
  $('roundScore').textContent=myRoundGain?('+'+formatPoints(myRoundGain)):'0';
