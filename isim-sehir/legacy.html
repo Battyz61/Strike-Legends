@@ -97,6 +97,8 @@ button,input,select,textarea{font:inherit;color:inherit;min-width:0}button{curso
 #reactionBar .react-btn:active{transform:scale(.94)}
 .ink-reaction{display:block;width:23px;height:23px;flex:none;stroke:var(--ink);pointer-events:none}
 .reaction-emoji .ink-reaction{width:32px;height:32px}
+/* The React home owns entry. Keep the bridge controls available off screen. */
+.hero.main-menu,#lobby,.quick-info{display:none!important}
 </style>
 <script src="/isim-sehir-sesler.js"></script>
 </head>
@@ -286,19 +288,30 @@ function resetLocalGameState(){
  if(typeof setConnectionUiState==='function')setConnectionUiState('ok','🌐 Oda bağlantısı hazırlanıyor...',false);
  const prog=$('livePlayerProgress');if(prog){prog.innerHTML='';prog.classList.add('hidden');}
 }
-function returnToMainMenu(){
- closeGameMenu();
- if(isHost){try{broadcast({type:'returnMenu'})}catch(e){}}else{try{sendNet({type:'returnMenu',player:me})}catch(e){}}
- resetLocalGameState();clearHostSession();clearGuestSession();
- window.location.href = 'index.html';
+let leavingRoom=false;
+function exitToHome(messageType,search='',notice=''){
+ if(leavingRoom)return;
+ leavingRoom=true;
+ try{
+   closeGameMenu();
+   if(messageType){
+     if(isHost)broadcast({type:'returnMenu'});
+     else sendNet({type:messageType,player:me});
+   }
+ }catch(err){console.warn('Çıkış bildirimi iletilemedi',err)}
+ try{
+   clearTimeout(hostRestoreRetryTimer);
+   Object.values(disconnectGraceTimers).forEach(clearTimeout);
+   resetLocalGameState();
+ }finally{
+   // Do not let the unload handler recreate a session during navigation.
+   clearHostSession();clearGuestSession();clearAnswerDraft();
+   if(notice)try{sessionStorage.setItem('isimSehirExitNotice',notice)}catch{}
+   window.location.replace('/'+search);
+ }
 }
-function leaveGame(){
- closeGameMenu();
- if(isHost){try{broadcast({type:'returnMenu'})}catch(e){}}else{try{sendNet({type:'leave',player:me})}catch(e){}}
- resetLocalGameState();clearHostSession();clearGuestSession();
- setActiveScreen('lobby');
- try{window.history.replaceState({},'',window.location.pathname)}catch(e){}
-}
+function returnToMainMenu(){exitToHome('returnMenu')}
+function leaveGame(){exitToHome('leave')}
 function toast(m,error=false){if(error)playUiSound('hata');const t=$('toast');if(!t)return;t.textContent=m;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),1800)}
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function makeCode(){return String(Math.floor(100000+Math.random()*900000))}
@@ -418,6 +431,7 @@ const HOST_SESSION_KEY='isimSehirHostSessionV2';
 const GUEST_SESSION_KEY='isimSehirGuestSessionV2';
 let reconnectTimer=null,reconnectAttempts=0,reconnecting=false,disconnectGraceTimers={},roomRejected=false,hostRestoreRetryTimer=null,roundTransitionTarget=0,roundTransitionLetter='';
 function persistHostSession(){
+ if(leavingRoom)return;
  if(!isHost||!roomId)return;
  try{
   const players={};Object.entries(onlinePlayers||{}).forEach(([name,p])=>{players[name]={name,host:!!p?.host,avatar:Number(p?.avatar)||0}});
@@ -431,6 +445,7 @@ function persistHostSession(){
 }
 function clearHostSession(){try{sessionStorage.removeItem(HOST_SESSION_KEY)}catch(e){}}
 function persistGuestSession(){
+ if(leavingRoom)return;
  if(isHost||!roomId||!me)return;
  try{
   sessionStorage.setItem(GUEST_SESSION_KEY,JSON.stringify({
@@ -613,6 +628,7 @@ window.addEventListener('pagehide',()=>{
  connections.slice().forEach(c=>{if(c.local)c.close()});
 });
 function connectFreshToHost(){
+ if(leavingRoom)return;
  if(isHost||!roomId||roomRejected||reconnecting||hostPeer?.open||reconnectTimer||reconnectAttempts>=4)return;
  cancelAttempt();
  const id=attemptId;
@@ -661,11 +677,7 @@ function connectFreshToHost(){
      p.on('error',err=>{
        if(!active())return;
        if(err.type==='peer-unavailable'&&!roundState&&reconnectAttempts>=2){
-         const code=roomId;
-         resetLocalGameState();
-         setActiveScreen('lobby');
-         if($('joinCode'))$('joinCode').value=code;
-         toast('Bu oda bulunamadı veya host odadan ayrıldı.',true);
+         exitToHome(null,'?oda='+encodeURIComponent(roomId),'Bu oda bulunamadı veya host odadan ayrıldı.');
        }else if(!hostPeer?.open)fail();
      });
      p.on('disconnected',()=>{if(active()&&!hostPeer?.open)fail()});
@@ -686,6 +698,7 @@ function connectFreshToHost(){
  localLobby.postMessage({hello:token});
 }
 function scheduleHostReconnect(){
+ if(leavingRoom)return;
  if(isHost||!roomId||reconnectTimer||roomRejected||reconnectAttempts>=4)return;
  const delay=Math.min(5000,700+reconnectAttempts*500);
  reconnectTimer=setTimeout(()=>{
@@ -694,6 +707,7 @@ function scheduleHostReconnect(){
  },delay);
 }
 function handleVisibilityConnection(){
+ if(leavingRoom)return;
  if(document.visibilityState==='visible'){
    if(isHost){
      if(roomId)persistHostSession();
@@ -705,6 +719,7 @@ function handleVisibilityConnection(){
  }
 }
 function setupMultiplayer(join){
+ if(leavingRoom)return;
  if(join){connectFreshToHost();return}
  onlinePlayers[me]={name:me,host:true,avatar:myAvatar};
  renderPlayers();
@@ -761,7 +776,7 @@ function bindConnection(conn){
  if(!connections.includes(conn))connections.push(conn);
  conn.on('open',()=>{if(isHost){setConnectionUiState('ok','🟢 Oyuncu bağlantısı aktif',false)}});
  conn.on('data',data=>{
-    if(!data||(!isHost&&conn!==hostPeer))return;
+    if(leavingRoom||!data||(!isHost&&conn!==hostPeer))return;
     if(data.type==='reaction'){if(data.sender!==me)showFloatingReaction(data.emoji,data.sender||'Oyuncu',data.text||'');if(isHost)broadcast(data);return;}
     if(data.type==='rushCountdown'){
       if(data.round && Number(data.round) !== round) return;
@@ -847,7 +862,7 @@ function bindConnection(conn){
    }
    if(data.type==='pong')return;
    if(data.type==='kicked'&&!isHost){
-     resetLocalGameState();setActiveScreen('lobby');toast('🚫 Host tarafından odadan çıkarıldın.');
+     exitToHome(null,'','Host tarafından odadan çıkarıldın.');
      return;
    }
    if(data.type==='returnMenu'){
@@ -855,7 +870,7 @@ function bindConnection(conn){
        const leaving=data.player;
        if(leaving&&onlinePlayers[leaving]){delete onlinePlayers[leaving];delete submittedPlayers[leaving];delete votingDone[leaving];renderPlayers();broadcast({type:'players',players:Object.keys(onlinePlayers),avatars:Object.fromEntries(Object.entries(onlinePlayers).map(([n,p])=>[n,Number(p.avatar)||0]))});}
      }else{
-       resetLocalGameState();setActiveScreen('lobby');toast('🏠 Host odadan ayrıldı.');
+       exitToHome(null,'','Host odadan ayrıldı.');
      }
      return;
    }
@@ -1129,6 +1144,7 @@ function bindConnection(conn){
    }
  });
  conn.on('close',()=>{
+   if(leavingRoom)return;
    connections=connections.filter(x=>x!==conn);
    if(isHost){
      const stale=Object.keys(onlinePlayers).find(n=>onlinePlayers[n]?.conn===conn);
@@ -2394,9 +2410,12 @@ document.addEventListener('DOMContentLoaded',()=>{setInterval(updateReactionBar,
  $('answers').addEventListener('click',e=>{const btn=e.target.closest('[data-vote-action]');if(!btn||btn.disabled)return;vote(btn,btn.dataset.voteAction==='yes')});
  document.addEventListener('visibilitychange',handleVisibilityConnection);
  window.addEventListener('pageshow',handleVisibilityConnection);
- window.addEventListener('beforeunload',()=>{if(isHost&&roomId)persistHostSession()});
+ window.addEventListener('beforeunload',()=>{if(!leavingRoom&&isHost&&roomId)persistHostSession()});
  const urlMode=new URLSearchParams(window.location.search).get('mode');
- if(urlMode!=='create'&&urlMode!=='join'){if(!restoreHostSession())restoreGuestSession();}
+ if(urlMode!=='create'&&urlMode!=='join'&&!restoreHostSession()&&!restoreGuestSession()){
+   exitToHome(null,window.location.search);
+   return;
+ }
  setInterval(()=>{
    if(document.visibilityState!=='visible')return;
    if(isHost){
@@ -2549,8 +2568,9 @@ function showRoundTransition(done){
         if(lettersParam) selectedLetters=playableLetters(lettersParam);
       }
       if(mode==='create') createRoom(); else joinRoom();
+      if(!roomId){exitToHome(null,'','Odaya girilemedi. Tekrar dene.');return}
       window.history.replaceState({},'',window.location.pathname);
-    }catch(err){ console.error('React lobby bridge:',err); toast('Lobi bağlantısında bir sorun oluştu. Tekrar dene.',true); }
+    }catch(err){ console.error('React lobby bridge:',err); exitToHome(null,'','Odaya girilemedi. Tekrar dene.'); }
   }
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>{bootReactLobbyBridge();updateMuteButtonUI();},{once:true});
   else { setTimeout(bootReactLobbyBridge,0); setTimeout(updateMuteButtonUI,0); }
