@@ -1292,7 +1292,10 @@ export async function handleAi(request, env, ctx = null, options = {}) {
       return jsonResponse({ error: 'AI_NOT_CONFIGURED' }, 503);
     }
 
-    const cacheKey = buildAiCacheKey(cleanCategory, cleanLetter, cleanAnswer);
+    // Edge caches can be shared across Workers in the same account. Scope every
+    // cached or in-flight answer to the request hostname so preview and live
+    // never reuse each other’s results, even for identical normalized answers.
+    const cacheKey = `${host}:${buildAiCacheKey(cleanCategory, cleanLetter, cleanAnswer)}`;
     const now = nowFn();
 
     // 2. Isolate memory cache

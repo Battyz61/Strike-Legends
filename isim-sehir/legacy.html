@@ -2389,7 +2389,7 @@ function renderLeaderScore(scores=netScores){
 }
 function formatPoints(value){
  const n=Number(value||0);
- return Number.isInteger(n)?String(n):n.toFixed(2).replace(/0+$/,'').replace(/\\.$/,'');
+ return Number.isInteger(n)?String(n):n.toFixed(2).replace(/0+$/,'').replace(/\.$/,'');
 }
 function pointsRuleText(d){
  if(!d.answer||d.answer==='Cevap yok')return 'Boş cevap · 0 puan';
@@ -2432,7 +2432,7 @@ function showResults(gains,details=[],scoresOverride=null){playUiSound('puan');
  let html='<div class="result-panel"><div class="result-hero"><div class="result-kicker">TUR '+round+' TAMAMLANDI</div><div class="result-score-row"><div class="big-score">+'+formatPoints(gains[me]||0)+'</div><span class="score-pill">TUR PUANI</span></div><div class="result-sub">Toplam puanın <b>'+formatPoints(scores[me]??myScore??0)+'</b></div><div class="score-rules"><span>✨ Benzersiz doğru: <b>10</b></span><span>👥 Aynı cevap: <b>puan bölünür</b></span></div></div><div class="round-details"><div class="detail-head"><div><div class="detail-kicker">TUR DETAYLARI</div><div class="detail-title">Cevapların</div></div><span class="detail-total">'+myDetails.length+' kategori</span></div><div class="answer-results-grid">'+detailHtml+'</div></div><div class="leaderboard">'+list.map((x,i)=>'<div class="leader-row"><div class="rank">'+(list.findIndex(entry=>entry[1]===x[1])+1)+'</div><div class="leader-avatar">'+avatarSvg(leaderboardAvatarId(x[0]))+'</div><div class="leader-name">'+esc(x[0])+'</div><div class="leader-gain">+'+x[1]+'</div></div>').join('')+'</div></div><footer class="result-actions">'+(isHost?(round>=totalRounds?'<button class="btn result-next" onclick="nextRound(event)">Finali Gör <span class="button-arrow">→</span></button>':'<button class="btn result-next" onclick="nextRound(event)">Sonraki Tur ('+(round+1)+'/'+totalRounds+') <span class="button-arrow">→</span></button>'):(round>=totalRounds?'<button class="btn result-next guest-nudge" onclick="nextRound(event)">🏆 Final Sonuçları Bekleniyor · Dürt 👉</button>':'<button class="btn result-next guest-nudge" onclick="nextRound(event)">⏳ Host Başlatıyor · Dürt 👉</button>'))+'</footer>';
  $('answers').innerHTML=html;mountResultDock();
  const roomParticipants=new Set([...Object.keys(onlinePlayers),...bots.map(b=>b.name),me].filter(Boolean));
- $('status').textContent=roomParticipants.size<=1?'':iAmLeader?'🔥 Lider sensin · 2. oyuncuyla fark: '+gap+' puan':'📊 Lider: '+esc(leader.name)+' · Liderle fark: '+Math.abs(Number(leader.score||0)-Number(myScore))+' puan';
+ $('status').textContent=roomParticipants.size<=1?'':iAmLeader?'🔥 Lider sensin · 2. oyuncuyla fark: '+formatPoints(gap)+' puan':'📊 Lider: '+esc(leader.name)+' · Liderle fark: '+formatPoints(Math.abs(Number(leader.score||0)-Number(myScore)))+' puan';
  const myRoundGain=Number(gains[me]||0);
  renderLeaderScore(scores);
  $('roundScore').textContent=myRoundGain?('+'+formatPoints(myRoundGain)):'0';

@@ -867,3 +867,45 @@ test('Gemini fetch uses a redirect mode that Cloudflare Workers supports', async
   assert.deepEqual(modes, ['manual', 'manual']);
   assert.ok(body.attempts.every(a => a.kind === 'upstream_http' && a.status === 302));
 });
+
+
+test('Preview and production never share memory, in-flight or edge AI cache entries', async () => {
+  const edgeCache = makeFakeEdgeCache();
+  const answer = { category: 'Eşya', letter: 'T', answer: 'Teleskop' };
+  const preview = 'https://isim-sehir-preview.example.test/api/ai-info';
+  const live = 'https://isim-sehir.example.test/api/ai-info';
+  let calls = 0;
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  const fetchImpl = async (_url, init) => {
+    calls++;
+    const marker = init.headers['x-goog-api-key'] === 'preview-test-key' ? 'Önizleme' : 'Canlı';
+    await gate;
+    return geminiOkResponse({ uygunluk: 'Uygun görünüyor', guven: 'Yüksek',
+      biliniyorMu: true, yazimHatasiVarMi: false, duzeltilmisHali: 'Teleskop',
+      gerekce: 'T harfiyle başlayan bir eşyadır.', bilgi: `${marker}: Teleskop optik bir araçtır.` });
+  };
+  const request = (url, key, body = answer) => handleAi(makeAiRequest(body, {}, url),
+    { GEMINI_API_KEY: key }, null, { fetchImpl, edgeCache });
+  const firstPending = [request(preview, 'preview-test-key'), request(live, 'live-test-key')];
+  release();
+  const [p, l] = await Promise.all(firstPending);
+  assert.equal(calls, 2, 'different hosts must not deduplicate each other');
+  assert.equal(p.headers.get('x-ai-cache'), 'MISS');
+  assert.equal(l.headers.get('x-ai-cache'), 'MISS');
+  assert.match((await p.json()).text, /Önizleme/);
+  assert.match((await l.json()).text, /Canlı/);
+  assert.equal(edgeCache.store.size, 2);
+  assert.ok([...edgeCache.store.keys()].every(key => !key.includes('test-key')));
+  const memory = await request(preview, 'preview-test-key', {category:'eşya',letter:'t',answer:'teleskop'});
+  assert.equal(memory.headers.get('x-ai-cache'), 'HIT-MEMORY');
+  assert.match((await memory.json()).text, /Önizleme/);
+  resetAiRuntimeState();
+  const pEdge = await request(preview, 'preview-test-key');
+  const lEdge = await request(live, 'live-test-key');
+  assert.equal(pEdge.headers.get('x-ai-cache'), 'HIT-EDGE');
+  assert.equal(lEdge.headers.get('x-ai-cache'), 'HIT-EDGE');
+  assert.match((await pEdge.json()).text, /Önizleme/);
+  assert.match((await lEdge.json()).text, /Canlı/);
+  assert.equal(calls, 2);
+});
