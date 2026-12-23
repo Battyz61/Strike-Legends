@@ -63,7 +63,7 @@ test('client adapter maps host and guest ready/message/close to existing peer AP
   host.on('open',id=>opened=id);host.on('connection',c=>{link=c;c.on('data',m=>received=m)});
   await Promise.resolve();
   const h=FakeWS.sockets[0];assert.equal(String(h.url),'wss://example.test/api/room-relay/123456');h.start();
-  assert.equal(h.sent[0].role,'host');h.message({type:'ready'});assert.equal(opened,'123456');
+  assert.equal(host.open,false);assert.equal(h.sent[0].role,'host');h.message({type:'ready'});assert.equal(opened,'123456');assert.equal(host.open,true);
   h.message({type:'join',id:'p1'});assert.equal(link.open,true);
   h.message({type:'data',id:'p1',data:{type:'join',name:'A'}});assert.equal(received.name,'A');
   link.send({type:'roomState',roomId:'123456'});assert.equal(h.sent.at(-1).id,'p1');
@@ -75,5 +75,27 @@ test('client adapter maps host and guest ready/message/close to existing peer AP
   await Promise.resolve();const g=FakeWS.sockets[1];g.start();assert.equal(g.sent[0].role,'guest');
   g.message({type:'ready'});assert.equal(gc.open,true);gc.send({type:'join',name:'A'});assert.equal(g.sent.at(-1).data.name,'A');
   g.message({type:'error',errorType:'peer-unavailable',message:'Oda yok'});assert.equal(err.type,'peer-unavailable');
-  guest.destroy();host.destroy();
+  h.close();assert.equal(host.open,false);assert.equal(link.open,false);
+  host.reconnect();const replacement=FakeWS.sockets.at(-1);
+  replacement.start();assert.equal(replacement.sent[0].token,h.sent[0].token);
+  replacement.message({type:'ready'});assert.equal(host.open,true);
+  guest.destroy();host.destroy();assert.equal(host.open,false);
+});
+
+test('socket errors retire a guest once and disconnect guests on host failure',()=>{
+  const h=harness(),host=h.socket('h'),a=h.socket('a'),b=h.socket('b');
+  h.send(host,{type:'hello',role:'host',token});
+  for(const guest of [a,b])h.send(guest,{type:'hello',role:'guest'});
+  h.relay.webSocketError(a);
+  assert.deepEqual(host.events.filter(e=>e.type==='leave'),[{type:'leave',id:'a'}]);
+  h.relay.webSocketError(host);
+  assert.equal(b.closed.code,1012);
+});
+test('a blocked WebSocket constructor surfaces a retryable host error',async()=>{
+  const scope={window:{},WebSocket:class {static OPEN=1;static CONNECTING=0;constructor(){throw Error('offline')}},URL,location:{origin:'https://example.test'},queueMicrotask};
+  vm.runInNewContext(readFileSync(new URL('../isim-sehir/public/room-relay-client.js',import.meta.url),'utf8'),scope);
+  const host=new scope.window.RoomPeer('123456');
+  let error;host.on('error',e=>error=e);
+  await Promise.resolve();
+  assert.equal(error.type,'network');assert.equal(host.open,false);assert.equal(host.disconnected,true);
 });

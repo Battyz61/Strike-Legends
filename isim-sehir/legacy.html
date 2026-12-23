@@ -272,8 +272,7 @@ function setActiveScreen(screen){
  if(typeof renderLiveProgress==='function')renderLiveProgress();
  if(typeof updateReactionBar==='function')updateReactionBar();
 }
-// PeerJS destroy() emits "disconnected" synchronously. Retire the peer first
-// so intentional shutdown never reopens the signaling socket.
+// Retire the relay before shutdown so stale callbacks cannot reopen the socket.
 function retirePeer(){
  const old=peer;
  peer=null;
@@ -286,7 +285,6 @@ function resetLocalGameState(){
  stopWheelSpin();
  cancelAttempt();
  clearAnswerDraft();
- connections.slice().forEach(c=>{if(c.local)c.close()});
  clearInterval(timerId);clearHostSession();clearGuestSession();
  if(reconnectTimer){clearTimeout(reconnectTimer);reconnectTimer=null}
  const oldHost=hostPeer;
@@ -416,7 +414,7 @@ function enter(name,join){
   try{renderPlayers()}catch(e){console.error('renderPlayers:',e)}
   try{renderRoomSettingsSummary()}catch(e){console.error('renderRoomSettingsSummary:',e)}
 
-  // Oda arayüzünü önce aç; PeerJS bağlantısı UI'yi bloke etmesin.
+  // Oda arayüzünü önce aç; WebSocket bağlantısı UI'yi bloke etmesin.
   setTimeout(()=>{
    if(!roomId)return;
    try{setupMultiplayer(join)}catch(e){
@@ -606,54 +604,12 @@ function forceReconnect(replaceSocket=false){
  toast('🔄 Bağlantı yenileniyor...');
  connectFreshToHost();
 }
-// A local room uses the same message handlers as a remote PeerJS connection.
-// Only tabs on the same origin and browser profile can discover one another.
-let localLobby=null,attemptTimer=null,attemptId=0;
+let attemptTimer=null,attemptId=0;
 function cancelAttempt(){
  ++attemptId;
  clearTimeout(attemptTimer);
  reconnecting=false;
- if(localLobby){localLobby.close();localLobby=null}
 }
-function localLink(id){
- const channel=new BroadcastChannel('isim-sehir:link:'+id);
- const events={};
- const emit=(name,data)=>(events[name]||[]).forEach(fn=>fn(data));
- const conn={
-   open:true,local:true,
-   on(name,fn){(events[name]??=[]).push(fn)},
-   send(data){if(conn.open)channel.postMessage({data})},
-   close(notify=true){
-     if(!conn.open)return;
-     if(notify)channel.postMessage({closed:true});
-     conn.open=false;
-     channel.close();
-     emit('close');
-   }
- };
- channel.onmessage=({data})=>{
-   if(data.closed)conn.close(false);
-   else if(conn.open)emit('data',data.data);
- };
- bindConnection(conn);
- emit('open');
- return conn;
-}
-function listenForTabs(){
- if(!window.BroadcastChannel)return;
- localLobby?.close();
- localLobby=new BroadcastChannel('isim-sehir:room:'+roomId);
- localLobby.onmessage=({data})=>{
-   if(!isHost||typeof data?.hello!=='string')return;
-   const link=localLink(data.hello);
-   localLobby.postMessage({ready:data.hello});
-   const timeout=setTimeout(()=>link.close(),5000);
-   link.on('data',()=>clearTimeout(timeout));
- };
-}
-window.addEventListener('pagehide',()=>{
- connections.slice().forEach(c=>{if(c.local)c.close()});
-});
 function reconnectLimit(){return roundState&&roundState.phase!=='lobby'?24:4}
 function connectFreshToHost(){
  if(leavingRoom)return;
@@ -686,18 +642,12 @@ function connectFreshToHost(){
  const joined=conn=>{
    if(!active()){conn.close();return}
    clearTimeout(attemptTimer);
-   reconnecting=false;reconnectAttempts=0;
-   setConnectionUiState('ok','🟢 Odaya bağlandın',false);
-   if(pendingEntry){
-     // A data channel alone is not admission. Wait for the host's roomState.
-     attemptTimer=setTimeout(()=>{if(active()&&pendingEntry)settleEntry('Oda sahibi yanıt vermedi. Tekrar dene.')},5000);
-   }else persistGuestSession();
+   // Wait for admission even when restoring a previous session.
+   attemptTimer=setTimeout(()=>{if(active()&&!conn.admitted)fail()},5000);
    try{conn.send({type:'join',name:me,avatar:myAvatar})}catch{fail();return}
-   flushNetQueue();
  };
  const remote=()=>{
    if(!active())return;
-   localLobby?.close();localLobby=null;
    attemptTimer=setTimeout(fail,12000);
    try{
      const p=peer=createPeer('p'+Math.random().toString(36).slice(2,11));
@@ -716,7 +666,7 @@ function connectFreshToHost(){
          settleEntry('Odaya ulaşılamadı. Kodu kontrol et ve oda sahibinin çevrimiçi olduğundan emin ol.');
          return;
        }
-       if(err.type==='peer-unavailable'&&!roundState&&reconnectAttempts>=2){
+       if(err.type==='peer-unavailable'&&!roundState&&reconnectAttempts>=reconnectLimit()){
          exitToHome(null,'?oda='+encodeURIComponent(roomId),'Bu oda bulunamadı veya host odadan ayrıldı.');
        }else if(!hostPeer?.open)fail();
      });
@@ -820,7 +770,7 @@ function setupMultiplayer(join){
   });
   peer.on('error',err=>{
  if(leavingRoom||peer!==host)return;
- console.warn('PeerJS:',err);
+ console.warn('RoomRelay:',err);
  if(pendingEntry&&['unavailable-id','network','socket-error','socket-closed'].includes(err?.type)){
    retryNewRoom(host);return;
  }
@@ -972,18 +922,18 @@ function bindConnection(conn){
      exitToHome(null,'','Host tarafından odadan çıkarıldın.');
      return;
    }
-   if(data.type==='returnMenu'){
-     if(isHost){
-       const leaving=data.player;
-       if(leaving&&onlinePlayers[leaving]){delete onlinePlayers[leaving];delete submittedPlayers[leaving];delete votingDone[leaving];renderPlayers();broadcast({type:'players',players:Object.keys(onlinePlayers),avatars:Object.fromEntries(Object.entries(onlinePlayers).map(([n,p])=>[n,Number(p.avatar)||0]))});}
-     }else{
-       exitToHome(null,'','Host odadan ayrıldı.');
+   if(data.type==='returnMenu'||data.type==='leave'){
+     if(!isHost){
+       if(data.type==='returnMenu')exitToHome(null,'','Host odadan ayrıldı.');
+       return;
      }
-     return;
-   }
-   if(data.type==='leave'&&isHost){
-     const leaving=data.player;
-     if(leaving&&onlinePlayers[leaving]){delete onlinePlayers[leaving];delete submittedPlayers[leaving];delete votingDone[leaving];renderPlayers();broadcast({type:'players',...playerSnapshot()});}
+     const leaving=Object.keys(onlinePlayers).find(n=>onlinePlayers[n]?.conn===conn);
+     if(leaving){
+       delete onlinePlayers[leaving];delete submittedPlayers[leaving];delete votingDone[leaving];
+       renderPlayers();broadcast({type:'players',...playerSnapshot()});
+       updateSubmissionStatus();
+       if(roundState?.phase==='voting')finalizeVoting();
+     }
      return;
    }
    if(data.type==='join'&&isHost){
@@ -995,13 +945,10 @@ function bindConnection(conn){
        return;
      }
      const baseName=existingName;
-     // A reconnect from another browser/tab uses a fresh PeerJS connection.
-     // Keep the same player slot when the requested name already exists.
-     // Previously we treated the fresh connection as a second player and
-     // renamed it to "Battyz 2", "Battyz 2 2", etc.
-     const existingPlayer=onlinePlayers[baseName];
+     // Reclaim a disconnected slot without evicting a live player.
+     const existingPlayer=Object.hasOwn(onlinePlayers,baseName)?onlinePlayers[baseName]:null;
      // Never replace the host slot just because a guest uses the same name.
-     const isReconnect=!!existingPlayer&&!existingPlayer.host;
+     const isReconnect=!!existingPlayer&&!existingPlayer.host&&(!existingPlayer.conn?.open||existingPlayer.conn===conn);
      if(Object.keys(onlinePlayers).length>=limit&&!isReconnect){
        if(conn.open)conn.send({type:'roomFull',limit});
        try{conn.close()}catch(e){}
@@ -1012,8 +959,8 @@ function bindConnection(conn){
        clearTimeout(disconnectGraceTimers[assignedName]);
        delete disconnectGraceTimers[assignedName];
      }
-     const previousConn=existingPlayer?.conn;
-     if(previousConn&&previousConn!==conn){try{previousConn.close()}catch(e){}}
+     const previousConn=isReconnect?existingPlayer?.conn:null;
+
      if(!isReconnect){
        let suffix=2;
        while(onlinePlayers[assignedName]){
@@ -1022,11 +969,13 @@ function bindConnection(conn){
        }
      }
      onlinePlayers[assignedName]={name:assignedName,host:false,conn,avatar:Number(data.avatar)||0};
+     if(previousConn&&previousConn!==conn){try{previousConn.close()}catch(e){}}
      if(!isReconnect)playUiSound('katil');
      submittedPlayers[assignedName]=submittedPlayers[assignedName]===true;
      votingDone[assignedName]=votingDone[assignedName]===true;
-     conn.send({type:'roomState',...playerSnapshot(),roomId,cats:[...cats],totalRounds,...currentGameSettings()});
      if(assignedName!==baseName&&conn.open)conn.send({type:'nameAssigned',name:assignedName});
+     conn.send({type:'roomState',...playerSnapshot(),roomId,cats:[...cats],totalRounds,...currentGameSettings()});
+
      broadcast({type:'players',players:Object.keys(onlinePlayers),avatars:Object.fromEntries(Object.entries(onlinePlayers).map(([n,p])=>[n,Number(p.avatar)||0]))});
      // Send the current game snapshot immediately after a reconnect so the
      // player can resume the round instead of only reappearing in the lobby.
@@ -1052,11 +1001,14 @@ function bindConnection(conn){
      renderPlayers();
    }else if(data.type==='roomState'){
      if(isHost)return;
-     if(String(data.roomId)!==roomId||(!conn.local&&conn.peer!==roomId)){
+     if(String(data.roomId)!==roomId||conn.peer!==roomId){
        if(pendingEntry)settleEntry('Oda kodu eşleşmedi. Kodu kontrol edip tekrar dene.');
        return;
      }
      clearTimeout(attemptTimer);
+     conn.admitted=true;reconnecting=false;reconnectAttempts=0;
+     setConnectionUiState('ok','🟢 Odaya bağlandın',false);
+     flushNetQueue();
      applyPlayerSnapshot(data.players,data.avatars);
      if(Array.isArray(data.cats)&&data.cats.length)cats=[...data.cats];
      if(Array.isArray(data.letters)&&data.letters.length)selectedLetters=playableLetters(data.letters);
@@ -1070,30 +1022,17 @@ function bindConnection(conn){
      const dsel=$('durationSelect');if(dsel)dsel.classList.add('synced');
      const wsel=$('wheelSelect');if(wsel)wsel.classList.add('synced');
      const plsel=$('playerLimit');if(plsel)plsel.classList.add('synced');
-   }else if(data.type==='players'){
+   }else if(data.type==='players'&&!isHost){
      applyPlayerSnapshot(data.players,data.avatars);
      renderPlayers();
    }else if(data.type==='answers'&&isHost){
      if(Number(data.round)!==round)return;
-     // Resolve the submitter from the actual connection, not only the
-     // client-provided name; this prevents answers landing under a stale alias.
-     const senderEntry=Object.entries(onlinePlayers).find(([n,p])=>p&&p.conn===conn&&!p.host);
-     const senderName=senderEntry?.[0]||data.from||'';
-     const incomingAnswers={...(data.answers||{})};
-     if(senderName&&data.from&&senderName!==data.from&&incomingAnswers[data.from]!==undefined){
-       incomingAnswers[senderName]=incomingAnswers[data.from];
-       delete incomingAnswers[data.from];
-     }
-     Object.assign(netAnswers,incomingAnswers);
-     const incomingSubmitted={...(data.submitted||{})};
-     if(senderName&&data.from&&senderName!==data.from&&incomingSubmitted[data.from]!==undefined){
-       incomingSubmitted[senderName]=incomingSubmitted[data.from];
-       delete incomingSubmitted[data.from];
-     }
-     Object.assign(submittedPlayers,incomingSubmitted);
-     Object.keys(incomingSubmitted).forEach(n=>{if(incomingSubmitted[n]===true)submittedPlayers[n]=true});
-     if(senderName)submittedPlayers[senderName]=true;
-     else if(data.from)submittedPlayers[data.from]=true;
+     if(!['round','waiting-players'].includes(roundState?.phase))return;
+     const senderName=Object.keys(onlinePlayers).find(n=>onlinePlayers[n]?.conn===conn);
+     const answers=data.answers?.[senderName]??data.answers?.[data.from];
+     if(!senderName||!Array.isArray(answers))return;
+     netAnswers[senderName]=answers;
+     submittedPlayers[senderName]=true;
      // Once at least one player has submitted, the host must restore the
      // waiting state after a refresh instead of restarting the active round.
      if(!allPlayersSubmitted())roundState.phase='waiting-players';
@@ -1117,6 +1056,7 @@ function bindConnection(conn){
      updateSubmissionStatus();
      $('status').textContent='✅ Host cevabını aldı. Diğer oyuncular bekleniyor...';
    }else if(data.type==='votingDone'&&isHost){
+     if(roundState?.phase!=='voting'||onlinePlayers[data.player]?.conn!==conn)return;
      if(Number(data.round)!==round)return;
      if(!data.player||!Object.prototype.hasOwnProperty.call(onlinePlayers,data.player))return;
      if(votingDone[data.player]===true)return;
@@ -1131,6 +1071,7 @@ function bindConnection(conn){
      persistGuestSession();
      if(typeof updateVotingProgressDisplay==='function')updateVotingProgressDisplay();
    }else if(data.type==='vote'&&isHost){
+     if(roundState?.phase!=='voting'||onlinePlayers[data.voter]?.conn!==conn)return;
      if(Number(data.round)!==round)return;
      registerNetworkVote(data.voter,data.answer,data.cat,!!data.correct,data.owner);
    }else if(data.type==='voteUpdate'&&!isHost){
@@ -1163,6 +1104,7 @@ function bindConnection(conn){
      persistGuestSession();
      // Reconnect packets carry the authoritative voting state. Preserve it
      // instead of rebuilding the screen with empty votes.
+     votingOpenedRound=round;
      showVoting({
        votes:data.votes||{},
        votingDone:data.votingDone||{}
@@ -1258,7 +1200,8 @@ function bindConnection(conn){
      persistGuestSession();
    }else if(data.type==='gameFinished'&&!isHost){
 
-     if(Number(data.round)!==round)return;
+     if(Number(data.round)<round)return;
+     round=Number(data.round)||round;
      if(data.scores)netScores=Object.assign({},data.scores);
      myScore=Number(netScores[me]||0);$('myScore').textContent=myScore;renderLeaderScore();
      showFinalResults(false);
@@ -1317,10 +1260,8 @@ function allPlayersSubmitted(){
  return names.length>0&&names.every(n=>submittedPlayers[n]===true);
 }
 function openVotingForEveryone(){
- // If the host entered voting before a late guest submission arrived,
- // refresh the existing voting screen with the latest canonical answers.
- const alreadyOpened=votingOpenedRound===round;
- if(!alreadyOpened)votingOpenedRound=round;
+ if(votingOpenedRound===round)return;
+ votingOpenedRound=round;
  roundState.phase='voting';
  showVoting();
  if(isHost)broadcast({type:'answersReady',round,answers:netAnswers,players:Object.keys(onlinePlayers),submitted:submittedPlayers,votingDone, votes:netVotes, avatars:Object.fromEntries(Object.entries(onlinePlayers).map(([n,p])=>[n,Number(p.avatar)||0]))});

@@ -85,11 +85,13 @@ export class RoomRelay {
   }
   webSocketClose(ws,code,reason){
     const state=info(ws);
+    if(state.role==='retired')return;
+    ws.serializeAttachment({...state,role:'retired'});
     if(state.role==='guest') send(this.host(),{type:'leave',id:state.id});
     if(state.role==='host' && !this.peers('host').some(peer=>peer!==ws)) {
       for(const guest of this.peers('guest')) guest.close(1012,'Host disconnected');
     }
     // Compatibility date uses automatic close replies.
   }
-  webSocketError(ws){ try { ws.close(1011,'Connection error'); } catch {} }
+  webSocketError(ws){ this.webSocketClose(ws);try { ws.close(1011,'Connection error'); } catch {} }
 }

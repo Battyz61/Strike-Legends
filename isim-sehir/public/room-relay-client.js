@@ -14,10 +14,10 @@
   }
   class RoomPeer extends Events {
     constructor(id){
-      super();this.id=String(id);this.destroyed=false;this.disconnected=false;this.links=new Map();this.socket=null;this.lastSeen=Date.now();
+      super();this.id=String(id);this.open=false;this.destroyed=false;this.disconnected=false;this.links=new Map();this.socket=null;this.lastSeen=Date.now();
       this.isHost=/^\d{6}$/.test(this.id);
       if(this.isHost) queueMicrotask(()=>{if(!this.destroyed)this._hostSocket()});
-      else queueMicrotask(()=>{if(!this.destroyed)this.emit('open',this.id)});
+      else queueMicrotask(()=>{if(!this.destroyed){this.open=true;this.emit('open',this.id)}});
     }
     _url(room){const url=new URL('/api/room-relay/'+room,location.origin);url.protocol=url.protocol==='https:'?'wss:':'ws:';return url}
     _send(socket,msg){if(socket?.readyState!==WebSocket.OPEN)throw new Error('Socket closed');socket.send(JSON.stringify(msg))}
@@ -28,14 +28,19 @@
     }
     _hostSocket(){
       if(this.destroyed||this.socket?.readyState===WebSocket.OPEN||this.socket?.readyState===WebSocket.CONNECTING)return;
-      const ws=this.socket=new WebSocket(this._url(this.id));this.lastSeen=Date.now();
+      let ws;
+      try { ws=this.socket=new WebSocket(this._url(this.id)) }
+      catch { this.disconnected=true;this.emit('error',{type:'network',message:'WebSocket bağlantısı kurulamadı'});return }
+      this.lastSeen=Date.now();
       this.disconnected=false;
-      ws.addEventListener('open',()=>{if(this.socket===ws&&!this.destroyed)this._send(ws,{type:'hello',role:'host',token:this._token()})});
+      ws.addEventListener('open',()=>{if(this.socket!==ws||this.destroyed)return;
+        try{this._send(ws,{type:'hello',role:'host',token:this._token()})}
+        catch{this.emit('error',{type:'network',message:'Oda başlatılamadı'});ws.close()}});
       ws.addEventListener('message',e=>{
         if(this.destroyed||this.socket!==ws)return;
         this.lastSeen=Date.now();if(e.data==="pong")return;
         let m;try{m=JSON.parse(e.data)}catch{return}
-        if(m.type==='ready'){this.disconnected=false;this.emit('open',this.id)}
+        if(m.type==='ready'){this.open=true;this.disconnected=false;this.emit('open',this.id)}
         else if(m.type==='error')this.emit('error',{type:m.errorType,message:m.message});
         else if(m.type==='join'){
           let link=this.links.get(m.id);if(link?.open)return;
@@ -47,7 +52,7 @@
       ws.addEventListener('error',()=>{if(!this.destroyed&&this.socket===ws)this.emit('error',{type:'network',message:'WebSocket bağlantısı kurulamadı'})});
       ws.addEventListener('close',()=>{
         if(this.socket!==ws||this.destroyed)return;
-        this.socket=null;this.disconnected=true;
+        this.socket=null;this.open=false;this.disconnected=true;
         for(const link of this.links.values())link.lost();
         this.links.clear();this.emit('disconnected')
       });
@@ -75,7 +80,8 @@
       return link;
     }
     heartbeat(){
-      if(this.destroyed||!this.socket||this.socket.readyState===WebSocket.CONNECTING)return true;
+      if(this.destroyed||!this.socket)return true;
+      if(this.socket.readyState===WebSocket.CONNECTING)return Date.now()-this.lastSeen<15000;
       if(this.socket.readyState!==WebSocket.OPEN||Date.now()-this.lastSeen>25000)return false;
       try{this.socket.send('ping');return true}catch{return false}
     }
@@ -86,7 +92,7 @@
       for(const l of this.links.values())l.lost();
       this.links.clear();
       try{this.socket?.close(1000,'Peer destroyed')}catch{}
-      this.socket=null;this.disconnected=true;
+      this.socket=null;this.open=false;this.disconnected=true;
     }
   }
   window.RoomPeer=RoomPeer;
