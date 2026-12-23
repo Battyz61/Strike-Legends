@@ -1,0 +1,32 @@
+name: Isolated room preview check
+on:
+  push:
+    branches: [dot/websocket-room-prototype]
+    paths: ['.github/workflows/isolated-check.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: node --test tests/*.test.mjs && node tests/sound.cjs
+      - name: Optional direct Gemini check
+        run: node tests/ai-live.mjs
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      - name: Check preview deployment credentials
+        id: access
+        shell: bash
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          if [[ -n "$CLOUDFLARE_API_TOKEN" && -n "$CLOUDFLARE_ACCOUNT_ID" ]]; then
+            echo 'available=true' >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::No Cloudflare deployment credentials. Preview unchanged."
+          fi
