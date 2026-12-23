@@ -99,3 +99,21 @@ test('a blocked WebSocket constructor surfaces a retryable host error',async()=>
   await Promise.resolve();
   assert.equal(error.type,'network');assert.equal(host.open,false);assert.equal(host.disconnected,true);
 });
+
+test('network handover retires only the previous socket of this guest before joining',()=>{
+  const h=harness(),host=h.socket('host'),a=h.socket('a'),b=h.socket('b'),next=h.socket('next');
+  h.send(host,{type:'hello',role:'host',token});
+  const hello={type:'hello',role:'guest',token:crypto.randomUUID()};
+  h.send(a,hello);
+  h.send(b,{...hello,token:crypto.randomUUID()});
+  h.send(next,hello);
+  assert.equal(a.closed.code,1000);
+  assert.equal(b.readyState,1);
+  assert.deepEqual(host.events.slice(-2),[{type:'leave',id:'a'},{type:'join',id:'next'}]);
+  assert.equal(JSON.stringify(host.events).includes(hello.token),false);
+  const count=host.events.length;
+  h.relay.webSocketClose(a);
+  h.send(a,{type:'data',data:{late:true}});
+  assert.equal(host.events.length,count);
+  assert.equal(next.readyState,1);
+});

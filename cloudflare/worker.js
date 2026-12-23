@@ -81,6 +81,21 @@ async function handleAi(request, env) {
     }
 
     if (!env.GEMINI_API_KEY) {
+      // Opt-in for the isolated preview only. No cookies, room IDs or player names.
+      const host = new URL(request.url).hostname;
+      if (env.PREVIEW_AI === 'enabled' && /^isim-sehir-ws-preview\.[a-z0-9-]+\.workers\.dev$/.test(host)) {
+        try {
+          const upstream = await fetch('https://isim-sehir.batuhantysz.workers.dev/api/ai-info', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ category: cleanCategory, answer: cleanAnswer, letter: cleanLetter })
+          });
+          if (upstream.ok) return json(await upstream.json());
+        } catch {
+          // Keep network errors and service details out of the public response.
+        }
+        return json({ error: 'AI_UNAVAILABLE' }, 502);
+      }
       return json({ error: 'AI_NOT_CONFIGURED' }, 503);
     }
 

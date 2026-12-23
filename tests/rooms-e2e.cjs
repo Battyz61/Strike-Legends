@@ -38,7 +38,7 @@ const { chromium } = require("playwright"),
     await t.goto(base, { waitUntil: "domcontentloaded" });
     return t;
   }
-  const [h, g] = await Promise.all([page("host", 393), page("guest", 1200)]),
+  const [h, g] = await Promise.all([page("host", 1200), page("guest", 393)]),
     all = [h, g];
   const both = (fn) => Promise.all(all.map(fn));
   async function enter(t) {
@@ -67,6 +67,8 @@ const { chromium } = require("playwright"),
   try {
     await h.fill("#notebook-host", "HostTest");
     await h.locator(".notebook-settings select").nth(1).selectOption("off");
+    await h.locator(".notebook-settings select").nth(3).selectOption("3");
+    await g.click(".notebook-tabs button:last-child");
     await h.click(".paper-button.primary");
     await enter(h);
     const code = await h.innerText("#roomCode");
@@ -87,6 +89,7 @@ const { chromium } = require("playwright"),
     console.log("PASS joined");
     await leave(g);
     await h.waitForFunction(() => !onlinePlayers.GuestTest);
+    await g.click(".notebook-tabs button:last-child");
     await join();
     console.log("PASS leave/rejoin");
     async function drop(t) {
@@ -106,37 +109,115 @@ const { chromium } = require("playwright"),
     await drop(h);
     console.log("PASS host socket restart");
     await h.click("#startBtn");
-    await both((t) => t.waitForSelector("#answers input:visible"));
-    const letters = await both((t) => t.innerText("#letter"));
-    assert.equal(letters[0], letters[1]);
-    console.log("PASS round", letters);
-    await both((t, i) =>
-      t
-        .locator("#answers input")
-        .first()
-        .fill(letters[0] + (i ? "a" : "b")),
-    );
-    await drop(g);
-    await g.waitForSelector("#answers input:visible");
+    for (let turn = 1; turn <= 3; turn++) {
+      await both((t) => t.waitForSelector("#answers input:visible"));
+      const letters = await both((t) => t.innerText("#letter"));
+      assert.equal(letters[0], letters[1]);
+      console.log("PASS round", letters);
+      await both((t, i) =>
+        t
+          .locator("#answers input")
+          .first()
+          .fill(letters[0] + (i ? "a" : "b")),
+      );
+      if (turn === 2)
+        await g
+          .locator("#answers input")
+          .nth(1)
+          .fill(letters[0] + "test");
+      if (turn === 2) {
+        // Simulate a frozen guest tab whose relay socket still looks healthy.
+        await g.evaluate(() => {
+          window.oldSocket = peer.socket;
+          const link = hostPeer;
+          const send = link.send.bind(link);
+          link.send = (data) => {
+            if (data.type !== "pong") send(data);
+          };
+        });
+        await g.waitForFunction(
+          () =>
+            peer?.socket !== window.oldSocket && peer?.socket?.readyState === 1,
+          null,
+          { timeout: 60000 },
+        );
+        await joined();
+        console.log("PASS unresponsive link recovered");
+      } else if (turn === 3) {
+        // New network connects before the old socket's close reaches the relay.
+        await g.evaluate(() => {
+          window.oldSocket = peer.socket;
+          window.oldSocket.close = () => {};
+          window.dispatchEvent(new Event("online"));
+        });
+        await g.waitForFunction(
+          () =>
+            window.oldSocket.readyState === 3 &&
+            peer?.socket !== window.oldSocket,
+        );
+        await joined();
+        assert.equal(await g.evaluate(() => me), "GuestTest");
+        console.log("PASS network handover without duplicate guest");
+      } else await drop(g);
+
+      await g.waitForSelector("#answers input:visible");
+      assert.equal(
+        await g.locator("#answers input").first().inputValue(),
+        letters[0] + "a",
+      );
+      console.log("PASS round resume");
+      await both((t) => t.click("#finishBtn"));
+      await both((t) => t.waitForSelector(".vote-player:visible"));
+      console.log("PASS vote screen");
+      if (turn === 1) {
+        let requests = 0;
+        const route = "**/api/ai-info";
+        await g.route(route, (r) =>
+          ++requests === 1
+            ? r.fulfill({ status: 503, json: { error: "AI_NOT_CONFIGURED" } })
+            : r.fulfill({
+                json: {
+                  text: "Test",
+                  analysis: {
+                    uygunluk: "Tartışmalı",
+                    guven: "Düşük",
+                    gerekce: "Test",
+                  },
+                },
+              }),
+        );
+        const info = g.locator(".ai-info-btn:visible").first();
+        await info.click();
+        await g.getByText("✦ Tekrar Dene", { exact: true }).click();
+        await g.waitForSelector(".ai-info.open .ai-verdict:visible");
+        await info.click();
+        await info.click();
+        assert.equal(requests, 2);
+        await g.unroute(route);
+        console.log("PASS simulated AI outage, retry and cache");
+      }
+      await both(async (t) => {
+        let yes = t.locator("[data-vote-action=yes]:visible");
+        assert.ok(await yes.count());
+        for (const el of await yes.all()) await el.click();
+      });
+      await both((t) => t.click("#finishBtn"));
+      await both((t) => t.waitForSelector(".result-hero:visible"));
+      let scores = await both((t) => t.evaluate(() => netScores));
+      assert.deepEqual(scores[0], scores[1]);
+      assert.ok(scores[0].HostTest > 0 && scores[0].GuestTest > 0);
+      console.log("PASS synced results", scores);
+      await h.click(".result-next");
+    }
+    await both((t) => t.waitForSelector(".final-hero:visible"));
+    assert.equal(await h.innerText("#rematchBtn"), "Rövanş Başlat");
+    assert.equal(await g.innerText("#rematchBtn"), "Rövanş İste");
+    const rankings = await both((t) => t.innerText(".leaderboard:visible"));
     assert.equal(
-      await g.locator("#answers input").first().inputValue(),
-      letters[0] + "a",
+      rankings[0].replaceAll("(Sen)", "").replace(/\s/g, ""),
+      rankings[1].replaceAll("(Sen)", "").replace(/\s/g, ""),
     );
-    console.log("PASS round resume");
-    await both((t) => t.click("#finishBtn"));
-    await both((t) => t.waitForSelector(".vote-player:visible"));
-    console.log("PASS vote screen");
-    await both(async (t) => {
-      let yes = t.locator("[data-vote-action=yes]:visible");
-      assert.ok(await yes.count());
-      for (const el of await yes.all()) await el.click();
-    });
-    await both((t) => t.click("#finishBtn"));
-    await both((t) => t.waitForSelector(".result-hero:visible"));
-    let scores = await both((t) => t.evaluate(() => netScores));
-    assert.deepEqual(scores[0], scores[1]);
-    assert.ok(scores[0].HostTest > 0 && scores[0].GuestTest > 0);
-    console.log("PASS synced results", scores);
+    console.log("PASS final", rankings);
     assert.deepEqual(errors, []);
   } catch (e) {
     for (const t of all)

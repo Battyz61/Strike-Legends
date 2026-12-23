@@ -59,9 +59,19 @@ export class RoomRelay {
       if(msg.role==='guest'){
         const host=this.host();
         if(!host) return this.refuse(ws,'peer-unavailable','Oda bulunamadı');
+        // The old network may not deliver a close frame before the new hello.
+        // Retire the old link first so the host reuses the player's slot.
+        const token=typeof msg.token==='string' && /^[0-9a-f-]{36}$/i.test(msg.token) ? msg.token : null;
+        const previous=token && this.peers('guest').find(g=>info(g).token===token);
+        if(previous){
+          const old=info(previous);
+          previous.serializeAttachment({...old,role:'retired'});
+          send(host,{type:'leave',id:old.id});
+          previous.close(1000,'Replaced guest connection');
+        }
         if(this.peers('guest').length>=20)
           return this.refuse(ws,'network','Oda kapasitesi dolu');
-        ws.serializeAttachment({...state,role:'guest'});
+        ws.serializeAttachment({...state,role:'guest',token});
         send(host,{type:'join',id:state.id});
         send(ws,{type:'ready'});
         return;

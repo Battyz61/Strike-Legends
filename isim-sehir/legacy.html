@@ -579,7 +579,7 @@ function setConnectionUiState(level,message,showReconnect=false){
    if(bTxt&&message)bTxt.textContent=message;
  }
 }
-function forceReconnect(replaceSocket=false){
+function forceReconnect(){
  if(!roomId){toast('Aktif oda bulunamadı.',true);return}
  if(isHost){
    try{
@@ -594,7 +594,6 @@ function forceReconnect(replaceSocket=false){
    }catch(e){console.error('forceReconnect host:',e);}
    return;
  }
- if(hostPeer?.open&&!replaceSocket){sendNet({type:'join',name:me,avatar:myAvatar});return}
  cancelAttempt();
  reconnectAttempts=0;
  if(reconnectTimer){clearTimeout(reconnectTimer);reconnectTimer=null}
@@ -687,15 +686,21 @@ function scheduleHostReconnect(){
    if(!hostPeer||!hostPeer.open){if(document.visibilityState==='visible')connectFreshToHost();}
  },delay);
 }
+function recoverGuestNetwork(){
+ if(isHost||leavingRoom||!roomId||pendingEntry||roomRejected)return;
+ if(document.visibilityState!=='visible')return;
+ if(roundState?.phase==='round')saveAnswerDraft();
+ forceReconnect();
+}
 function handleVisibilityConnection(){
  if(leavingRoom)return;
  if(document.visibilityState==='visible'){
    if(isHost){
      if(roomId)persistHostSession();
      if(peer&&peer.disconnected)try{peer.reconnect()}catch(e){}
-     else if(peer?.heartbeat?.()===false)forceReconnect(true);
+     else if(peer?.heartbeat?.()===false)forceReconnect();
    }else if(hostPeer?.open&&peer?.heartbeat?.()===false){
-     forceReconnect(true);
+     forceReconnect();
    }else if(!hostPeer||!hostPeer.open){
      persistGuestSession();
      reconnectAttempts=0;
@@ -833,6 +838,7 @@ function bindConnection(conn){
  conn.on('open',()=>{if(isHost){setConnectionUiState('ok','🟢 Oyuncu bağlantısı aktif',false)}});
  conn.on('data',data=>{
     if(leavingRoom||!data||(!isHost&&conn!==hostPeer))return;
+    if(isHost)conn.awaitingReplySince=0;
     if(data.type==='reaction'){if(data.sender!==me)showFloatingReaction(data.emoji,data.sender||'Oyuncu',data.text||'');if(isHost)broadcast(data);return;}
     if(data.type==='rushCountdown'){
       if(data.round && Number(data.round) !== round) return;
@@ -1885,27 +1891,6 @@ function registerNetworkVote(voter,answer,cat,correct,owner=null){
  if(isHost)broadcast({type:'voteUpdate',round,voter,answer,cat,correct,owner});
  if(voter===me)updateVoteSummary();
 }
-function aiLocalInfo(cat,answer){
- const a=String(answer||'').trim(),k=String(cat||'').toLocaleLowerCase('tr-TR');
- if(!a)return 'Bu cevap için gösterilecek bilgi bulunamadı.';
- const templates={
-  'şehir':a+' Türkiye’de yer alan bir şehirdir. Konumu, tarihi ve kültürel özellikleri hakkında kısa bilgi verilebilir.',
-  'hayvan':a+' bir hayvan adıdır. Türün yaşam alanı, beslenmesi ve dikkat çekici özellikleri hakkında kısa bilgi verilebilir.',
-  'bitki':a+' bir bitki adıdır. Yetiştiği ortam ve kullanım alanları hakkında kısa bilgi verilebilir.',
-  'ülke':a+' bir ülkedir. Coğrafyası, başkenti ve kültürel özellikleri hakkında kısa bilgi verilebilir.',
-  'ünlü':a+' adlı kişi hakkında temel meslek ve tanınırlık bilgisi verilebilir.',
-  'meslek':a+' bir meslek adıdır. Bu mesleğin temel görevleri ve çalışma alanı kısaca açıklanabilir.',
-  'dizi/film':a+' adlı yapım için türü, konusu ve yapım dönemi hakkında kısa bilgi verilebilir.',
-  'sanatçı':a+' adlı sanatçı hakkında müzik/sanat alanı ve öne çıkan çalışmalarıyla ilgili kısa bilgi verilebilir.',
-  'futbolcu':a+' adlı futbolcu hakkında mevki, kariyer ve oynadığı takımlar gibi bilgiler verilebilir.',
-  'şarkı':a+' adlı şarkı için sanatçı, tür ve dönem gibi temel bilgiler verilebilir.',
-  'yemek malzemesi':a+' bir yemek malzemesidir. Mutfakta kullanım şekli ve hangi yemeklerde tercih edildiği açıklanabilir.',
-  'yiyecek':a+' bir yiyecektir. İçeriği, hazırlanışı veya hangi mutfaklarla ilişkilendirildiği hakkında kısa bilgi verilebilir.',
-  'tatlı':a+' bir tatlıdır. Kökeni, temel malzemeleri ve hazırlanış biçimi hakkında kısa bilgi verilebilir.',
-  'renk':a+' bir renk adıdır. Kullanıldığı alanlar ve renk teorisindeki karşılığı hakkında kısa bilgi verilebilir.'
- };
- return templates[k]||a+' hakkında kısa bilgi verilebilir. Cevabın anlamı, kökeni veya kullanım alanları gibi temel bilgiler burada gösterilebilir.';
-}
 async function toggleAiInfo(btn){
  const box=btn.closest('.ai-info');if(!box)return;
  const panel=box.querySelector('.ai-info-panel');
@@ -1916,7 +1901,9 @@ async function toggleAiInfo(btn){
    if(panel)panel.innerHTML='<div class="ai-info-head"><span>✨ Cevap hakkında</span><span class="ai-info-tag">BİLGİ</span></div><div>Bu kategoriye cevap girilmediği için AI değerlendirmesi yapılmaz.</div>';
    return;
  }
- const open=box.classList.toggle('open');
+ if(btn.disabled)return;
+ const open=box.classList.toggle('open',box.dataset.retry==='1'||!box.classList.contains('open'));
+ delete box.dataset.retry;
  if(!open){btn.textContent='✦ AI Bilgisi';return}
  if(box.dataset.loaded==='1'){btn.textContent='✦ Bilgiyi Gizle';return}
 
@@ -1938,8 +1925,10 @@ async function toggleAiInfo(btn){
 
  btn.disabled=true;btn.textContent='✦ Bilgi hazırlanıyor…';
  if(panel)panel.innerHTML='<div class="ai-info-head"><span>✨ Cevap hakkında</span><span class="ai-info-tag">AI DESTEKLİ</span></div><div>Yapay zekâ cevabı inceliyor…</div>';
+ const controller=new AbortController();
+ const timeout=setTimeout(()=>controller.abort(),18000);
  try{
-   const res=await fetch('/api/ai-info',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({category,answer,letter:letterNow})});
+   const res=await fetch('/api/ai-info',{signal:controller.signal,method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({category,answer,letter:letterNow})});
    const data=await res.json().catch(()=>({}));
    if(!res.ok){
      const status=data.upstreamStatus?' · Gemini '+data.upstreamStatus:'';
@@ -1955,12 +1944,11 @@ async function toggleAiInfo(btn){
    try{localStorage.setItem(cacheKey,JSON.stringify({text,analysis:{uygunluk:fit,guven:confidence,gerekce:reason}}))}catch(e){}
    box.dataset.loaded='1';btn.textContent='✦ Bilgiyi Gizle';
  }catch(err){
-   const fallback=aiLocalInfo(category,answer);
-   const detail=err&&err.message?' · '+err.message:'';
-   if(panel)panel.innerHTML='<div class="ai-info-head"><span>✨ Cevap hakkında</span><span class="ai-info-tag">BİLGİ</span></div><div>'+esc(fallback)+'</div><div style="margin-top:6px;color:#7188a3;font-size:10px">AI bağlantısı şu anda kullanılamıyor'+esc(detail)+'.</div>';
+   box.dataset.retry='1';
+   if(panel)panel.textContent=err.name==='AbortError'?'Yanıt gecikti. Tekrar deneyebilirsin.':'AI Bilgisi şu anda kullanılamıyor. Oylamaya devam edebilirsin.';
    btn.textContent='✦ Tekrar Dene';
    box.classList.add('open');
- }finally{btn.disabled=false}
+ }finally{clearTimeout(timeout);btn.disabled=false}
 }
 function voteRow(owner,x,empty=false){
  const answerOwner=owner==='me'?me:owner.startsWith('bot')?'Bot '+(parseInt(owner.replace('bot',''),10)+1):owner.startsWith('human:')?owner.slice(6):owner;
@@ -1977,8 +1965,7 @@ function voteRow(owner,x,empty=false){
  let humanVotes='';
  Object.keys(onlinePlayers).filter(n=>n!==me).forEach(n=>{const val=remoteVotes[n+'|'+owner+'|'+x.cat]||remoteVotes[n+'|'+answerOwner+'|'+x.cat];humanVotes+='<span class="player-vote remote-vote '+(val?'':'pending')+'" data-voter="'+esc(n)+'" style="'+(val?'display:inline-flex':'')+'"></span>'});
  const ownBadge=isMine?'<span class="own-answer-label">Sen</span>':'';
- const aiText=aiLocalInfo(x.cat,cleanVal);
- const aiBlock='<div class="ai-info"><button type="button" class="ai-info-btn" data-ai-category="'+encodeURIComponent(x.cat)+'" data-ai-answer="'+encodeURIComponent(cleanVal)+'" onclick="toggleAiInfo(this)">✦ AI Bilgisi</button><div class="ai-info-panel"><div class="ai-info-head"><span>✨ Cevap hakkında</span><span class="ai-info-tag">AI DESTEKLİ</span></div><div>'+esc(aiText)+'</div></div></div>';
+ const aiBlock='<div class="ai-info"><button type="button" class="ai-info-btn" data-ai-category="'+encodeURIComponent(x.cat)+'" data-ai-answer="'+encodeURIComponent(cleanVal)+'" onclick="toggleAiInfo(this)">✦ AI Bilgisi</button><div class="ai-info-panel"><div class="ai-info-head"><span>✨ Cevap hakkında</span><span class="ai-info-tag">AI DESTEKLİ</span></div></div></div>';
  return '<div class="vote-player" data-owner="'+esc(owner)+'" data-answer="'+esc(answerOwner)+'"><div class="avatar '+(owner.startsWith('bot')?'bot':'')+'">'+avatarSvg(ownerAvatar,true)+'</div><div class="vote-info"><div class="vote-name-row"><div class="vote-name">'+esc(answerOwner)+'</div>'+ownBadge+'</div><div class="vote-value">'+esc(displayVal)+'</div><div class="vote-note">Oylar</div><div class="vote-voters">'+botVotes+humanVotes+'<span class="player-vote my-vote pending"></span></div></div>'+aiBlock+'<div class="vote-actions">'+voterButtons+'</div></div>';
 }
 function showVoting(sync=null){
@@ -2490,6 +2477,12 @@ document.addEventListener('DOMContentLoaded',()=>{setInterval(updateReactionBar,
  $('answers').addEventListener('click',e=>{const btn=e.target.closest('[data-vote-action]');if(!btn||btn.disabled)return;vote(btn,btn.dataset.voteAction==='yes')});
  document.addEventListener('visibilitychange',handleVisibilityConnection);
  window.addEventListener('pageshow',handleVisibilityConnection);
+ window.addEventListener('online',recoverGuestNetwork);
+ window.addEventListener('offline',()=>{
+   if(isHost||!roomId||leavingRoom||pendingEntry)return;
+   if(roundState?.phase==='round')saveAnswerDraft();
+   setConnectionUiState('warn','Ağ bağlantısı kesildi. Bağlantı gelince tekrar denenecek.',true);
+ });
  window.addEventListener('beforeunload',()=>{if(!leavingRoom&&isHost&&roomId)persistHostSession()});
  const urlMode=new URLSearchParams(window.location.search).get('mode');
  if(!$('room-pages')&&urlMode!=='create'&&urlMode!=='join'&&!restoreHostSession()&&!restoreGuestSession()){
@@ -2501,11 +2494,21 @@ document.addEventListener('DOMContentLoaded',()=>{setInterval(updateReactionBar,
    if(isHost){
      if(roomId)persistHostSession();
      if(peer&&peer.disconnected)try{peer.reconnect()}catch(e){}
-     else if(peer?.heartbeat?.()===false){forceReconnect(true);return;}
-     connections.forEach(cn=>{if(cn&&cn.open){try{cn.send({type:'ping',round})}catch(e){}}});
+     else if(peer?.heartbeat?.()===false){forceReconnect();return;}
+     // The relay can answer its own heartbeat while a phone has stopped responding.
+     // Closing only that link starts the existing reconnect grace period.
+     const now=Date.now();
+     connections.forEach(cn=>{
+       if(!cn?.open)return;
+       if(!cn.lastProbe || now-cn.lastProbe>10000)cn.awaitingReplySince=0;
+       cn.lastProbe=now;
+       if(cn.awaitingReplySince && now-cn.awaitingReplySince>25000){cn.close();return}
+       cn.awaitingReplySince ||= now;
+       try{cn.send({type:'ping',round})}catch{cn.close()}
+     });
    }else if(!hostPeer||!hostPeer.open){
      connectFreshToHost();
-   }else if(peer?.heartbeat?.()===false){forceReconnect(true);}
+   }else if(peer?.heartbeat?.()===false){forceReconnect();}
  },3000);
 });
 </script><script>

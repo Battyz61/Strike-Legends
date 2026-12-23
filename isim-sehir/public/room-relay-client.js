@@ -1,5 +1,7 @@
 // Peer-like surface for existing game logic. No gameplay or visual changes.
 (function(){
+  // Stable across network changes, unique to this page. Never sent to other players.
+  let guestToken;
   class Events {
     constructor(){this.listeners=new Map()}
     on(name,fn){let list=this.listeners.get(name);if(!list)this.listeners.set(name,list=[]);list.push(fn);return this}
@@ -62,7 +64,7 @@
       const ws=this.socket=new WebSocket(this._url(room));this.lastSeen=Date.now();
       const link=new Link(String(room),data=>this._send(ws,{type:'data',data}),()=>ws.close(1000,'Guest left'));
       this.links.set(String(room),link);
-      ws.addEventListener('open',()=>{if(!this.destroyed)this._send(ws,{type:'hello',role:'guest'})});
+      ws.addEventListener('open',()=>{if(!this.destroyed)this._send(ws,{type:'hello',role:'guest',token:guestToken ||= crypto.randomUUID()})});
       ws.addEventListener('message',e=>{
         if(this.destroyed||this.socket!==ws)return;
         this.lastSeen=Date.now();if(e.data==="pong")return;
@@ -82,7 +84,7 @@
     heartbeat(){
       if(this.destroyed||!this.socket)return true;
       if(this.socket.readyState===WebSocket.CONNECTING)return Date.now()-this.lastSeen<15000;
-      if(this.socket.readyState!==WebSocket.OPEN||Date.now()-this.lastSeen>25000)return false;
+      if(this.socket.readyState!==WebSocket.OPEN||Date.now()-this.lastSeen>(this.isHost?25000:10000))return false;
       try{this.socket.send('ping');return true}catch{return false}
     }
     reconnect(){if(this.isHost)this._hostSocket()}

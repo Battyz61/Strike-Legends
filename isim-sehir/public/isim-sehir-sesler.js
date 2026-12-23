@@ -3,6 +3,15 @@ window.SESLER = (() => {
   let ctx, master, unlocked = false, muted = false, lastWheel = -Infinity, primedContext = null;
   const active = new Set();
   try { muted = localStorage.getItem("isimSehirMuted") === "true"; } catch {}
+  // Only request exclusive playback when the player explicitly enables sound.
+  let requestedPlayback = false;
+  const playback = enabled => {
+    try {
+      if (!window.navigator?.audioSession) return;
+      if (enabled || requestedPlayback) window.navigator.audioSession.type = enabled ? "playback" : "auto";
+      requestedPlayback = enabled;
+    } catch {}
+  };
   const unlock = () => {
     if (muted) return;
     try {
@@ -16,7 +25,7 @@ window.SESLER = (() => {
       }
       unlocked = true;
       // iOS Safari may require a real source started within the trusted touch.
-      if (primedContext !== ctx || ctx.state === "interrupted") {
+      if (primedContext !== ctx || ctx.state === "interrupted" || ctx.state === "suspended") {
         const silent = ctx.createBufferSource();
         silent.buffer = ctx.createBuffer(1, 1, ctx.sampleRate);
         silent.connect(master);
@@ -48,6 +57,7 @@ window.SESLER = (() => {
     muted = Boolean(value);
     if (master) master.gain.setValueAtTime(muted ? 0 : 0.65, ctx.currentTime);
     if (muted) {
+      playback(false);
       for (const source of active) {
         try { source.stop(); } catch {}
         try { source.disconnect(); } catch {}
@@ -115,11 +125,18 @@ window.SESLER = (() => {
     if (!button) return;
     if (button.hasAttribute("data-sound-toggle")) {
       setMuted(!muted);
-      if (!muted && e.isTrusted) unlock();
+      if (!muted && e.isTrusted) {
+        playback(true);
+        unlock();
+        guarded.dokun();
+      }
     } else guarded.dokun();
   }, true);
   document.addEventListener("DOMContentLoaded", sync, { once: true });
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && unlocked && !muted) unlock(); });
+  window.addEventListener("pageshow", () => {
+    if (unlocked && !muted) unlock();
+  });
   window.addEventListener("storage", e => {
     if (e.key === "isimSehirMuted") setMuted(e.newValue === "true");
   });

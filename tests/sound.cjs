@@ -1,0 +1,179 @@
+const assert = require("node:assert/strict"),
+  vm = require("node:vm"),
+  fs = require("node:fs");
+const source = fs.readFileSync(
+  require("node:path").join(
+    __dirname,
+    "../isim-sehir/public/isim-sehir-sesler.js",
+  ),
+  "utf8",
+);
+const handlers = {},
+  store = {},
+  nodes = [],
+  gains = [];
+let instances = 0,
+  resumes = 0;
+class Node {
+  constructor() {
+    this.frequency = this.gain = {
+      value: 0,
+      setValueAtTime(v) {
+        this.value = v;
+      },
+      exponentialRampToValueAtTime() {},
+    };
+    this.Q = {};
+  }
+  connect() {}
+  disconnect() {
+    this.disconnected = true;
+  }
+  start() {
+    this.started = true;
+  }
+  stop() {
+    this.stopped = true;
+  }
+}
+let context;
+class AC {
+  constructor() {
+    context = this;
+    instances++;
+    this.state = "suspended";
+    this.currentTime = 0;
+    this.sampleRate = 44100;
+    this.destination = {};
+  }
+  resume() {
+    resumes++;
+    this.state = "running";
+    return Promise.resolve();
+  }
+  createGain() {
+    const n = new Node();
+    gains.push(n);
+    return n;
+  }
+  createOscillator() {
+    const n = new Node();
+    nodes.push(n);
+    return n;
+  }
+  createBufferSource() {
+    const n = new Node();
+    nodes.push(n);
+    return n;
+  }
+  createBiquadFilter() {
+    return new Node();
+  }
+  createBuffer(_, len) {
+    return {
+      getChannelData() {
+        return new Float32Array(len);
+      },
+    };
+  }
+}
+let now = 100;
+const window = {
+    navigator: { audioSession: { type: "auto" } },
+    webkitAudioContext: AC,
+    addEventListener() {},
+  },
+  document = {
+    visibilityState: "visible",
+    addEventListener(n, fn) {
+      (handlers[n] ??= []).push(fn);
+    },
+    querySelectorAll() {
+      return [];
+    },
+  };
+vm.runInNewContext(source, {
+  window,
+  document,
+  localStorage: { getItem: (k) => store[k], setItem: (k, v) => (store[k] = v) },
+  performance: { now: () => now },
+  Promise,
+  Math,
+  Set,
+  Object,
+});
+const s = window.SESLER;
+const names = [
+    "dokun",
+    "cark",
+    "harf",
+    "gonder",
+    "saat",
+    "dur",
+    "puan",
+    "hata",
+    "katil",
+  ],
+  counts = [1, 1, 2, 1, 1, 6, 6, 2, 2];
+for (const n of names) s[n]();
+assert.equal(instances, 0);
+assert.equal(nodes.length, 0);
+handlers.touchend[0]({ isTrusted: true });
+assert.equal(instances, 1);
+assert.equal(resumes, 1);
+assert.equal(nodes.length, 1);
+const prime = nodes.shift();
+assert.ok(prime.started);
+prime.onended();
+assert.ok(prime.disconnected);
+names.forEach((name, i) => {
+  const before = nodes.length;
+  s[name]();
+  assert.equal(nodes.length - before, counts[i], name);
+});
+s.setMuted(true);
+assert.equal(gains[0].gain.value, 0);
+assert.ok(nodes.every((n) => n.disconnected && n.stopped));
+assert.equal(store.isimSehirMuted, "true");
+const count = nodes.length;
+for (const n of names) s[n]();
+assert.equal(nodes.length, count);
+s.setMuted(false);
+assert.equal(gains[0].gain.value, 0.65);
+assert.equal(store.isimSehirMuted, "false");
+s.puan();
+assert.equal(nodes.length, count + 6);
+now += 100;
+s.cark();
+s.cark();
+assert.equal(nodes.length, count + 7);
+console.log(
+  "PASS all 9 sound generators, iOS webkit fallback, trusted first touch, master gain zero, scheduled sources stopped/disconnected, muted silence, unmute, wheel throttle",
+);
+
+context.state = "interrupted";
+handlers.visibilitychange[0]();
+assert.equal(context.state, "running");
+assert.equal(instances, 1);
+assert.equal(resumes, 2);
+console.log("PASS simulated iOS audio interruption and resume");
+
+const toggle = {
+  isTrusted: true,
+  target: {
+    closest: () => ({ hasAttribute: (key) => key === "data-sound-toggle" }),
+  },
+};
+const click = () => handlers.click.forEach((fn) => fn(toggle));
+click();
+assert.equal(s.isMuted(), true);
+const before = nodes.length;
+click();
+assert.equal(window.navigator.audioSession.type, "playback");
+assert.equal(nodes.length, before + 1);
+click();
+assert.equal(window.navigator.audioSession.type, "auto");
+assert.equal(gains[0].gain.value, 0);
+console.log(
+  "PASS explicit sound enable plays existing tap and mute releases playback",
+);
