@@ -1573,15 +1573,16 @@ function stopWheelSpin(){
 function startWheelSpin(token){
  stopWheelSpin();
  const wheel=$('wheel');if(!wheel)return;
- // Respect the OS motion setting without changing reveal timing or round rules.
+ // An explicitly enabled wheel must visibly turn, even on desktops with
+ // reduced animations enabled. Use a gentle single turn in that mode.
+ // The room's Harf çarkı = Kapalı setting remains the no-animation option.
  const reduceMotion=window.matchMedia?.('(prefers-reduced-motion: reduce)').matches===true;
- if(!reduceMotion)wheel.classList.add('spinning');
- else $('status').textContent='Harf seçiliyor...';
+ wheel.classList.add('spinning');
  window.__isWheelSpinning=true;
  const duration=4600;
  const start=performance.now();
- const turns=5+Math.random()*0.85;
- const ease=t=>1-Math.pow(1-t,3.2);
+ const turns=reduceMotion?0.85:5+Math.random()*0.85;
+ const ease=reduceMotion?(t=>t):(t=>1-Math.pow(1-t,3.2));
  lastTickTime=0;
  let nextTickInterval=65;
  function frame(now){
@@ -1589,7 +1590,7 @@ function startWheelSpin(token){
   const elapsed=now-start;
   const t=Math.min(1,elapsed/duration);
   const currentDeg=ease(t)*turns*360;
-  if(!reduceMotion)wheel.style.setProperty('transform','rotate('+currentDeg+'deg)','important');
+  wheel.style.setProperty('transform','rotate('+currentDeg+'deg)','important');
   if(now-lastTickTime>=nextTickInterval&&t<0.95){
    lastTickTime=now;
    playUiSound('cark');
