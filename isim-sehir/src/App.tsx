@@ -17,7 +17,7 @@ function goToGame(mode: "create" | "join", name: string, code?: string, avatarIn
   const params = new URLSearchParams({ mode, name: name.trim() || "Oyuncu", avatar: String(avatarIndex) })
   if (mode === "join" && code) params.set("code", code.replace(/\s/g, ""))
   if (mode === "create" && settings) Object.entries(settings).forEach(([key,value]) => params.set(key,value))
-  window.location.href = new URL(`legacy.html?${params.toString()}`, window.location.href).href
+  window.location.href = new URL(`/oyun?${params.toString()}`, window.location.href).href
 }
 
 export default function App() {
@@ -29,7 +29,7 @@ export default function App() {
   const [joinCode, setJoinCode] = useState(() => {
     try {
       const p = new URLSearchParams(window.location.search)
-      return (p.get("code") || p.get("join") || "").replace(/\D/g, "").slice(0, 6)
+      return (p.get("code") || p.get("join") || p.get("oda") || "").replace(/\D/g, "").slice(0, 6)
     } catch { return "" }
   })
   const [joining, setJoining] = useState(() => joinCode.length > 0)
