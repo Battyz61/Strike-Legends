@@ -308,8 +308,8 @@ function settleEntry(error=''){
  pendingEntry=null;
  clearTimeout(entry.timer);clearTimeout(entry.retry);
  if(error){
-   resetLocalGameState();
-   entry.reject(new Error(error));
+   // Never strand the React menu in its pending state if transport teardown fails.
+   try{resetLocalGameState()}finally{entry.reject(new Error(error))}
  }else entry.resolve();
 }
 function exitToHome(messageType,search='',notice=''){
@@ -469,7 +469,7 @@ function persistHostSession(){
 }
 function clearHostSession(){try{sessionStorage.removeItem(HOST_SESSION_KEY)}catch(e){}}
 function persistGuestSession(){
- if(leavingRoom)return;
+ if(leavingRoom||pendingEntry)return;
  if(isHost||!roomId||!me)return;
  try{
   sessionStorage.setItem(GUEST_SESSION_KEY,JSON.stringify({
@@ -664,6 +664,10 @@ function connectFreshToHost(){
  const active=()=>id===attemptId&&!isHost&&!!roomId&&!roomRejected;
  const fail=()=>{
    if(!active())return;
+   if(pendingEntry){
+     settleEntry('Odaya bağlantı kurulamadı. Ağını kontrol edip tekrar dene.');
+     return;
+   }
    cancelAttempt();
    const old=peer;
    peer=null;hostPeer=null;
@@ -680,8 +684,11 @@ function connectFreshToHost(){
    clearTimeout(attemptTimer);
    reconnecting=false;reconnectAttempts=0;
    setConnectionUiState('ok','🟢 Odaya bağlandın',false);
-   persistGuestSession();
-   conn.send({type:'join',name:me,avatar:myAvatar});
+   if(pendingEntry){
+     // A data channel alone is not admission. Wait for the host's roomState.
+     attemptTimer=setTimeout(()=>{if(active()&&pendingEntry)settleEntry('Oda sahibi yanıt vermedi. Tekrar dene.')},5000);
+   }else persistGuestSession();
+   try{conn.send({type:'join',name:me,avatar:myAvatar})}catch{fail();return}
    flushNetQueue();
  };
  const remote=()=>{
@@ -692,7 +699,8 @@ function connectFreshToHost(){
      const p=peer=createPeer('p'+Math.random().toString(36).slice(2,11));
      p.on('open',()=>{
        if(!active()||hostPeer)return;
-       const conn=hostPeer=p.connect(String(roomId),{reliable:true,serialization:'json'});
+       let conn;
+       try{conn=hostPeer=p.connect(String(roomId),{reliable:true,serialization:'json'})}catch{fail();return}
        if(!conn){fail();return}
        bindConnection(conn);
        conn.on('open',()=>joined(conn));
@@ -700,6 +708,10 @@ function connectFreshToHost(){
      });
      p.on('error',err=>{
        if(!active())return;
+       if(pendingEntry&&err.type==='peer-unavailable'){
+         settleEntry('Odaya ulaşılamadı. Kodu kontrol et ve oda sahibinin çevrimiçi olduğundan emin ol.');
+         return;
+       }
        if(err.type==='peer-unavailable'&&!roundState&&reconnectAttempts>=2){
          exitToHome(null,'?oda='+encodeURIComponent(roomId),'Bu oda bulunamadı veya host odadan ayrıldı.');
        }else if(!hostPeer?.open)fail();
@@ -709,6 +721,7 @@ function connectFreshToHost(){
  };
  setConnectionUiState('warn','🟠 Odaya bağlanılıyor...',true);
  if(!window.BroadcastChannel||!crypto.randomUUID){remote();return}
+ try{
  const token=crypto.randomUUID();
  localLobby=new BroadcastChannel('isim-sehir:room:'+roomId);
  localLobby.onmessage=({data})=>{
@@ -720,6 +733,7 @@ function connectFreshToHost(){
  };
  attemptTimer=setTimeout(remote,250);
  localLobby.postMessage({hello:token});
+ }catch{clearTimeout(attemptTimer);remote()}
 }
 function scheduleHostReconnect(){
  if(leavingRoom)return;
@@ -760,6 +774,21 @@ function retryNewRoom(host,delay=300){
    setupMultiplayer(false);
  },delay);
 }
+// Keep established data channels alive while re-registering the same host ID.
+function recoverHostSignal(host){
+ if(hostRestoreRetryTimer||leavingRoom||peer!==host||!isHost||!roomId)return;
+ hostRestoreRetryTimer=setTimeout(()=>{
+   hostRestoreRetryTimer=null;
+   if(leavingRoom||peer!==host||!isHost||!roomId||host.open)return;
+   if(host.destroyed){
+     retirePeer();
+     connections=connections.filter(c=>c.open);
+     setupMultiplayer(false);
+   }else if(host.disconnected){
+     try{host.reconnect()}catch{}
+   }
+ },1800);
+}
 function setupMultiplayer(join){
  if(leavingRoom)return;
  if(join){connectFreshToHost();return}
@@ -775,6 +804,14 @@ function setupMultiplayer(join){
   }
   peer.on('open',id=>{
     if(leavingRoom||peer!==host)return;
+    if(String(id)!==roomId||String(host.id)!==roomId){
+      if(pendingEntry){retryNewRoom(host);return}
+      retirePeer();
+      setConnectionUiState('err','Oda kodu doğrulanamadı. Yeniden bağlan.',true);
+      return;
+    }
+    clearTimeout(hostRestoreRetryTimer);hostRestoreRetryTimer=null;
+    $('roomCode').textContent=roomId;
     try{listenForTabs()}catch(err){console.warn('Yerel sekme bağlantısı açılamadı',err)}
     onlinePlayers[me]={name:me,host:true,avatar:myAvatar};
     renderPlayers();
@@ -797,6 +834,7 @@ function setupMultiplayer(join){
   setConnectionUiState('warn','🟠 Oda yeniden açılıyor...',true);return;
  }
  if(pendingEntry){settleEntry('Oda açılamadı. Bağlantını kontrol edip tekrar dene.');return}
+ if(['network','socket-error','socket-closed'].includes(err?.type))recoverHostSignal(host);
  const msg='🔴 Bağlantı kurulamadı';
  setConnectionUiState('err',msg,true);
  toast(msg.replace('🔴 ',''),true);
@@ -805,8 +843,7 @@ peer.on('disconnected',()=>{
  if(leavingRoom||peer!==host)return;
  if(pendingEntry){retryNewRoom(host);return}
  setConnectionUiState('warn','🟠 Bağlantı yeniden kuruluyor...',true);
- try{peer.reconnect()}catch(e){}
-
+ recoverHostSignal(host);
 });
 
  }catch(err){settleEntry('Oda bağlantısı başlatılamadı.');console.error(err);toast('Çok oyunculu bağlantı başlatılamadı.',true)}
@@ -1007,13 +1044,19 @@ function bindConnection(conn){
      }
      renderPlayers();
    }else if(data.type==='roomState'){
+     if(isHost)return;
+     if(String(data.roomId)!==roomId||(!conn.local&&conn.peer!==roomId)){
+       if(pendingEntry)settleEntry('Oda kodu eşleşmedi. Kodu kontrol edip tekrar dene.');
+       return;
+     }
+     clearTimeout(attemptTimer);
      applyPlayerSnapshot(data.players,data.avatars);
      if(Array.isArray(data.cats)&&data.cats.length)cats=[...data.cats];
      if(Array.isArray(data.letters)&&data.letters.length)selectedLetters=playableLetters(data.letters);
      if(typeof updateHostControlsVisibility==='function')updateHostControlsVisibility();
      applyGameSettings(data);
      renderPlayers();
-     if(!isHost)settleEntry();
+     settleEntry();persistGuestSession();
    }else if(data.type==='gameSettings'&&!isHost){
      applyGameSettings(data);
      const rsel=$('roundLimit');if(rsel)rsel.classList.add('synced');
@@ -1227,6 +1270,7 @@ function bindConnection(conn){
    if(isHost){
      setConnectionUiState('warn','🟠 Bir oyuncunun bağlantısı kesildi (bekleniyor...)',false);
    }else if(conn===hostPeer){
+     if(pendingEntry){settleEntry('Oda bağlantısı kapandı. Tekrar dene.');return}
      cancelAttempt();
      setConnectionUiState('warn','🟠 Host bağlantısı kesildi — yeniden bağlanıyor...',true);
      hostPeer=null;
@@ -2634,7 +2678,7 @@ function showRoundTransition(done){
   if($('room-pages')){
     window.prepareRoom=params=>new Promise((resolve,reject)=>{
       if(pendingEntry){reject(new Error('Oda hazırlanıyor...'));return}
-      pendingEntry={resolve,reject,attempts:0,retry:null,timer:setTimeout(()=>settleEntry('Bağlantı zaman aşımına uğradı. Tekrar dene.'),20000)};
+      pendingEntry={resolve,reject,attempts:0,retry:null,timer:setTimeout(()=>settleEntry('Bağlantı zaman aşımına uğradı. Tekrar dene.'),params.get('mode')==='join'?15000:20000)};
       bootReactLobbyBridge(params);
     });
     return;
