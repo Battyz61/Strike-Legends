@@ -163,12 +163,12 @@ async function expectPreview(){
   // Simulate the available visual area when a soft keyboard opens.
   const short=guests[1];await short.setViewportSize({width:390,height:435});
   const first=short.locator('#answers input:visible').first();await first.focus();
-  await short.waitForFunction(()=>{const t=document.querySelector('#timerHud').getBoundingClientRect();return t.bottom<=innerHeight&&t.top>=-1&&document.querySelector('#timerHud').parentElement.id==='roundDock';});
+  await short.waitForFunction(()=>{const t=document.querySelector('#timerHud').getBoundingClientRect();return t.bottom<=innerHeight&&t.top>=-1&&document.querySelector('#timerHud').parentElement.id==='roundDock'&&document.querySelector('#game').classList.contains('round-keyboard');});
   const dockMeasure=()=>short.evaluate(()=>{const t=document.querySelector('#timerHud').getBoundingClientRect(),s=document.querySelector('#game .game-shell').getBoundingClientRect(),f=document.activeElement.getBoundingClientRect();return {top:t.top,bottom:t.bottom,shell:s.top,fieldTop:f.top,fieldBottom:f.bottom,screen:innerHeight,scroll:document.querySelector('#game .game-shell').scrollTop}});
   const firstState=await dockMeasure();assert.ok(firstState.bottom<=firstState.shell+1,'timer outside scrolling list');
   await short.locator('#answers input:visible').last().focus();
   await short.waitForFunction(()=>{const f=document.activeElement.getBoundingClientRect(),s=document.querySelector('#game .game-shell').getBoundingClientRect();return f.top>=s.top-1&&f.bottom<=s.bottom+1;});
-  const lastState=await dockMeasure();assert.ok(Math.abs(firstState.top-lastState.top)<=2&&Math.abs(firstState.bottom-lastState.bottom)<=2,'timer stays fixed when focusing another field');
+  const lastState=await dockMeasure();assert.ok(Math.abs(firstState.top-lastState.top)<=2&&Math.abs(firstState.bottom-lastState.bottom)<=2,'timer stays fixed when focusing another field '+JSON.stringify({firstState,lastState}));
   await checkLayout(short,'short viewport');
   await short.setViewportSize({width:390,height:844});
   console.log('PASS round dock fixed across focus and short viewport');
