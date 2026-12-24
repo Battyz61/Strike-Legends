@@ -161,10 +161,16 @@ async function expectPreview(){
    assert.ok(result.footerBottom<=844+2&&result.footerHeight>=48,'result dock visible');
    if(p!==host){
     const width=(await p.viewportSize()).width;
+    // Let the existing Safari phase-scroll reset settle before emulating a
+    // real user scroll; otherwise a synthetic scroll can race its 350ms reset.
+    await p.waitForFunction(()=>!document.querySelector('#game').classList.contains('phase-scroll-reset'));
     await p.setViewportSize({width,height:450});
     const shell=p.locator('#game .game-shell');
     await p.waitForFunction(()=>{const s=document.querySelector('#game .game-shell');return s.scrollHeight>s.clientHeight+20});
-    await shell.evaluate(el=>el.scrollTop=el.scrollHeight);
+    const box=await shell.boundingBox();
+    await p.mouse.move(box.x+box.width/2,box.y+Math.min(100,box.height/2));
+    await p.mouse.wheel(0,1200);
+    await p.waitForFunction(()=>document.querySelector('#game .game-shell').scrollTop>0,{},{timeout:5000});
     assert.ok(await shell.evaluate(el=>el.scrollTop>0),'8-player result can scroll');
     const footer=await p.locator('#resultDock .result-next').boundingBox();assert.ok(footer.y+footer.height<=452);
     await p.setViewportSize({width,height:844});
