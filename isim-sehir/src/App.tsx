@@ -151,7 +151,7 @@ export default function App() {
           <path d="M5 9 C44 5 74 12 111 7 S189 5 235 8" stroke="currentColor" strokeWidth="3" strokeLinecap="round"/>
           <path d="M15 12 C91 8 163 13 225 10" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" opacity=".5"/>
         </svg>
-        <button type="button" className="menu-sound-toggle" data-sound-toggle ref={el=>{if(el)window.SESLER?.sync()}} aria-label="Sesi Kapat">🔊</button>
+        <button type="button" className="menu-sound-toggle" data-sound-toggle ref={el=>{if(el)window.SESLER?.sync()}} aria-label="Sesi Kapat"><svg className="sound-ink" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#1C2F6B" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3zM15 9q3 3 0 6M18 6q6 6 0 12"/></svg></button>
         <p role="status">{exitNotice || "Kelime bul, puan topla, arkadaşlarınla yarış."}</p>
         <div className="letter-tiles" aria-hidden="true"><span>A</span><span>K</span><MenuLetterCycle active={!pending}/></div>
       </header>

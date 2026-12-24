@@ -242,3 +242,21 @@ assert.equal(sayfa(),true);
 const ended=nodes.at(-1);ended.onended();
 s.gonder();assert.equal(nodes.length,beforePage+3,"normal answer submission restored after page");
 console.log("PASS supplied page sound exclusively owns the shared mixer, mute stops active page and blocks new page, normal submission restored");
+
+// Only the menu gets the approved preview icon; lobby and game stay as-is.
+function iconButton(menu) {
+ const attrs={};
+ return {classList:{contains:key=>menu&&key==="menu-sound-toggle",toggle(){}},setAttribute:(key,value)=>attrs[key]=value,attrs,innerHTML:"",textContent:""};
+}
+const menuIcon=iconButton(true), gameIcon=iconButton(false);
+document.querySelectorAll=()=>[menuIcon,gameIcon];
+s.setMuted(false);
+assert.match(menuIcon.innerHTML,/stroke="#1C2F6B"/);
+assert.match(menuIcon.innerHTML,/M18 6q6 6 0 12/);
+assert.equal(menuIcon.attrs["aria-pressed"],"false");
+assert.equal(gameIcon.textContent,"🔊");
+s.setMuted(true);
+assert.match(menuIcon.innerHTML,/M16 9l5 6M21 9l-5 6/);
+assert.equal(menuIcon.attrs["aria-pressed"],"true");
+assert.equal(gameIcon.textContent,"🔇");
+console.log("PASS menu navy SVG open/muted, existing other screen sound icons unchanged");
