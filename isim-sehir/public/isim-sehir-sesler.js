@@ -2,6 +2,7 @@
 window.SESLER = (() => {
   let ctx, master, unlocked = false, muted = false, lastWheel = -Infinity, primedContext = null;
   const active = new Set();
+  let pageSource = null;
   // iOS can report a running AudioContext even when its output is frozen
   // after backgrounding. Rebuild exactly once on the next trusted gesture.
   const nav = window.navigator;
@@ -126,7 +127,7 @@ window.SESLER = (() => {
     katil: () => { nota(0, 520, 0.12, 0.2, "triangle"); nota(0.1, 780, 0.18, 0.2, "triangle"); }
   };
   const guarded = Object.fromEntries(Object.entries(effects).map(([name, effect]) => [name, () => {
-    if (muted || !unlocked || !ctx || ctx.state === "closed" || document.visibilityState === "hidden") return;
+    if (muted || !unlocked || !ctx || ctx.state === "closed" || document.visibilityState === "hidden" || active.has(pageSource)) return;
     if (name === "cark") {
       const now = performance.now();
       if (now - lastWheel < 28) return;
@@ -134,7 +135,15 @@ window.SESLER = (() => {
     }
     try { effect(); } catch {}
   }]));
-  const api = { ...guarded, unlock, setMuted, sync, isMuted: () => muted };
+  // The supplied page effect is exclusive while its source is active.
+  // It uses the same master gain and tracked source list as all game sounds.
+  const playPageSound = render => {
+    if (muted || !unlocked || !ctx || ctx.state !== "running" || document.visibilityState === "hidden" || active.has(pageSource)) return false;
+    stopActive();
+    try { pageSource = render(ctx, master, track); return active.has(pageSource); }
+    catch { return false; }
+  };
+  const api = { ...guarded, unlock, setMuted, sync, playPageSound, isMuted: () => muted };
   for (const event of ["pointerdown", "pointerup", "touchend", "keydown", "click"]) {
     document.addEventListener(event, e => {
       if (e.isTrusted) unlock(event !== "pointerdown" || e.pointerType === "mouse");

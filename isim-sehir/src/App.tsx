@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react"
 import { ArrowRight, Gamepad2, Users, Copy, Check, X } from "lucide-react"
 
-declare global { interface Window { prepareRoom?: (params: URLSearchParams) => Promise<void>; SESLER?: { gonder?: () => void; hata: () => void; sync: () => void } } }
+declare global { interface Window { prepareRoom?: (params: URLSearchParams) => Promise<void>; sayfaCevir?: (eski: HTMLElement, yeni: HTMLElement) => void; SESLER?: { hata: () => void; sync: () => void } } }
 
 const avatars = [
   {"name": "Kedi", "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" role=\"img\" aria-label=\"Kedi\"><circle cx=\"32\" cy=\"32\" r=\"29\" fill=\"#F6D98A\" stroke=\"#1C2F6B\" stroke-width=\"3\"/><g fill=\"none\" stroke=\"#1C2F6B\" stroke-width=\"3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path fill=\"#FFFFFF\" d=\"M17 17l9 7q6-2 12 0l9-7v19q-2 12-15 12T17 36z\"/><circle cx=\"26\" cy=\"33\" r=\"2.6\" fill=\"#1C2F6B\" stroke=\"none\"/><circle cx=\"38\" cy=\"33\" r=\"2.6\" fill=\"#1C2F6B\" stroke=\"none\"/><path d=\"M29 40q3 3 6 0M9 36l9 1M55 36l-9 1\"/></g></svg>"},
@@ -21,71 +21,16 @@ function roomParams(mode: "create" | "join", name: string, code?: string, avatar
 }
 
 function sayfaCevir(eski: HTMLElement, yeni: HTMLElement) {
+  if (window.sayfaCevir) { window.sayfaCevir(eski, yeni); return }
   const tema = document.getElementById("notebook-theme") as HTMLStyleElement
   const menuStilleri = Array.from(document.styleSheets).filter(s =>
     s.ownerNode !== tema && (!s.href || new URL(s.href).origin === location.origin))
-  const bitir = () => {
-    yeni.inert = false
-    scrollTo(0, 0)
-  }
-  const goster = () => {
-    eski.hidden = true
-    menuStilleri.forEach(s => { s.disabled = true })
-    tema.media = "all"
-    yeni.hidden = false
-    yeni.inert = true
-    scrollTo(0, 0)
-    try { window.SESLER?.gonder?.() } catch { /* Ses isteğe bağlı. */ }
-  }
-  if (!yeni.animate) { goster(); bitir(); return }
-  if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
-    goster()
-    yeni.animate([{ opacity: 0 }, { opacity: 1 }], 200).finished.then(bitir, bitir)
-    return
-  }
-  const kutu = eski.getBoundingClientRect();
-  const sahne = document.createElement("div");
-  sahne.style.cssText = "position:fixed;inset:0;z-index:1000;perspective:1800px;pointer-events:none";
-  const yaprak = document.createElement("div");
-  yaprak.style.cssText = "position:absolute;inset:0;overflow:hidden;transform-origin:left center;" +
-    "background:#FBFAF4 repeating-linear-gradient(transparent 0 31px,#CBD8F0 31px 32px)";
-  const kopya = eski.cloneNode(true) as HTMLElement;
-  const yazilan = eski.querySelectorAll<HTMLInputElement | HTMLSelectElement>("input,select");
-  kopya.querySelectorAll<HTMLInputElement | HTMLSelectElement>("input,select").forEach((e, i) => e.value = yazilan[i].value);
-  kopya.style.cssText += `;position:absolute;margin:0;top:${kutu.top}px;left:${kutu.left}px;width:${kutu.width}px`;
-  const golge = document.createElement("div");
-  golge.style.cssText = "position:absolute;inset:0;background:linear-gradient(90deg,transparent 40%,#1C2F6B66);opacity:0";
-  // Menü kopyasını lobi temasından ayır. Asıl menünün stilleri geçişte kapanır.
-  sahne.inert = true
-  const katman = yaprak.attachShadow({mode:"closed"})
-  const stil = document.createElement("style")
-  stil.textContent = menuStilleri.map(s => {
-    try { return Array.from(s.cssRules, r => r.cssText).join("\n") } catch { return "" }
-  }).join("\n").replaceAll(":root",":host") + "\n:host{font-size:18px;line-height:1.3}"
-  katman.append(stil, kopya, golge)
-  sahne.append(yaprak); document.body.append(sahne);
-  goster();
-  yaprak.style.willChange = "transform";
-  yaprak.style.backfaceVisibility = "hidden";
-  // Ölçeklenen kapsayıcı sabit başlatma düğmesinin referans alanı olur.
-  const oncekiStil = yeni.style.cssText
-  yeni.style.cssText += ";position:fixed;inset:0;padding:inherit;overflow:hidden"
-  const ayar: KeyframeAnimationOptions = { duration: 1100, easing: "cubic-bezier(.65,0,.35,1)", fill: "both" };
-  const hareketler = [
-    yaprak.animate([{ transform: "rotateY(0deg)" }, { transform: "rotateY(-105deg)" }], ayar),
-    golge.animate([{ opacity: 0 }, { opacity: .8 }], ayar),
-    yeni.animate([{ opacity: .4, transform: "scale(.97)" }, { opacity: 1, transform: "scale(1)" }],
-      { duration: 1100, easing: ayar.easing })
-  ];
-  // Kopya ekrana çizilmeden başlamasın (ilk karede takılmayı önler)
-  hareketler.forEach(h => h.pause());
-  requestAnimationFrame(() => requestAnimationFrame(() => hareketler.forEach(h => h.play())));
-  const temizle = () => {
-    sahne.remove()
-    yeni.style.cssText = oncekiStil
-    bitir()
-  }
-  Promise.allSettled(hareketler.map(h => h.finished)).then(temizle)
+  eski.hidden = true
+  menuStilleri.forEach(s => { s.disabled = true })
+  tema.media = "all"
+  yeni.hidden = false
+  yeni.inert = false
+  scrollTo(0, 0)
 }
 
 export default function App() {

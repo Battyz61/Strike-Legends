@@ -216,3 +216,29 @@ s.setMuted(false);
 handlers.touchend[0]({ isTrusted: true });
 assert.equal(instances, 3, "rebuild only when the player unmutes and gestures");
 console.log("PASS iOS foreground recovery rebuilds once even for a stale running context; mute and gesture guard preserved");
+
+// The actual supplied page-turn function shares the existing context/master.
+// It must not schedule a separate effect while muted or overlap gonder.
+const page = fs.readFileSync(require("node:path").join(__dirname,"../isim-sehir/public/sayfa-cevir.js"),"utf8");
+const pageContext=vm.createContext({window,Math});
+vm.runInContext(page,pageContext);
+const sayfa=()=>vm.runInContext("sayfaSesi()",pageContext);
+s.setMuted(false);
+s.gonder();
+const previous=nodes.at(-1), beforePage=nodes.length, previousInstances=instances;
+assert.equal(sayfa(),true);
+assert.equal(nodes.length,beforePage+1,"one page source");
+assert.equal(instances,previousInstances,"same AudioContext");
+assert.ok(previous.stopped&&previous.disconnected,"old sound stopped before page");
+const pageNode=nodes.at(-1);
+s.gonder();s.dokun();assert.equal(sayfa(),false);
+assert.equal(nodes.length,beforePage+1,"no competing sounds while page source active");
+s.setMuted(true);
+assert.ok(pageNode.stopped&&pageNode.disconnected,"mute stops an in-progress page sound");
+assert.equal(sayfa(),false);
+assert.equal(nodes.length,beforePage+1,"muted page creates no source");
+s.setMuted(false);
+assert.equal(sayfa(),true);
+const ended=nodes.at(-1);ended.onended();
+s.gonder();assert.equal(nodes.length,beforePage+3,"normal answer submission restored after page");
+console.log("PASS supplied page sound exclusively owns the shared mixer, mute stops active page and blocks new page, normal submission restored");
