@@ -7,9 +7,10 @@ const assert=require('node:assert/strict');
 const BASE='https://isim-sehir-preview.batuhantysz.workers.dev/';
 async function expectPreview(){
  for(let i=0;i<36;i++){
-  const res=await fetch(BASE+'?quality=menu-details-v6');
+  const res=await fetch(BASE+'?quality=vote-dock-v7');
   if(res.ok){
    const html=await res.text();
+   if(!html.includes('function mountVoteDock()')){await new Promise(resolve=>setTimeout(resolve,5000));continue;}
    const css=html.match(/href="(\/assets\/index-[^"]+\.css)"/)?.[1];
    if(css){
     const asset=await fetch(new URL(css,BASE));
@@ -168,17 +169,35 @@ async function expectPreview(){
    const selectors=await p.evaluate(()=>[...document.querySelectorAll('.vote-player:not(.empty-answer)')].map(row=>({answer:row.dataset.answer,buttons:[...row.querySelectorAll('.vote-circle')].map(b=>({w:b.getBoundingClientRect().width,h:b.getBoundingClientRect().height,pressed:b.getAttribute('aria-pressed')}))})));
    assert.ok(selectors.some(x=>x.answer==='Bot 2'));assert.ok(!selectors.some(x=>x.answer==='Bot 1'));
    assert.ok(selectors.flatMap(x=>x.buttons).every(b=>b.w>=48&&b.h>=48&&b.pressed==='false'));
-   const footer=await p.locator('#finishBtn').boundingBox();assert.ok(footer.y+footer.height<=844+2,'footer in viewport');
+   // Real scrolling at the top and bottom: the same button must remain
+   // outside the list, at the viewport bottom, without obscuring the last answer.
+   await p.waitForFunction(()=>!document.querySelector('#game').classList.contains('phase-scroll-reset'));
+   const dockState=()=>p.evaluate(()=>{
+    const button=document.querySelector('#finishBtn'),dock=document.querySelector('#voteDock'),shell=document.querySelector('#game .game-shell');
+    const b=button.getBoundingClientRect(),d=dock.getBoundingClientRect(),sc=shell.getBoundingClientRect();
+    return {parent:button.parentElement.id,top:b.top,bottom:b.bottom,dockTop:d.top,dockBottom:d.bottom,shellBottom:sc.bottom,height:innerHeight,width:innerWidth,scroll:shell.scrollTop,documentScroll:scrollY};
+   });
+   const atTop=await dockState();assert.equal(atTop.parent,'voteDock');
+   assert.ok(Math.abs(atTop.dockBottom-atTop.height)<=2&&atTop.bottom<=atTop.height,'dock flush to viewport bottom');
+   assert.ok(atTop.height-atTop.bottom<=15,'button close to bottom safe edge');
+   if(p!==host)assert.ok(atTop.shellBottom<=atTop.dockTop+2,'list never overlaps dock');
+   const shell=p.locator('#game .game-shell');const box=await shell.boundingBox();
+   await p.mouse.move(box.x+box.width/2,Math.min(200,box.y+box.height/2));await p.mouse.wheel(0,1500);
+   await p.waitForFunction(()=>{const shell=document.querySelector('#game .game-shell');return (innerWidth<=700?shell.scrollTop:scrollY)>100},null,{timeout:5000});
+   const scrolled=await dockState();assert.ok(Math.abs(scrolled.top-atTop.top)<=2&&Math.abs(scrolled.bottom-atTop.bottom)<=2,'vote button does not travel with list');
+   if(p!==host)assert.ok(scrolled.shellBottom<=scrolled.dockTop+2,'mobile footer outside scrolling area');
+   await p.mouse.wheel(0,-1500);
    const yes=p.locator('[data-vote-action=yes]:visible').first();
    await yes.click();
    assert.equal(await yes.getAttribute('aria-pressed'),'true');
    assert.ok(await p.locator('.vote-player[data-vote] .vote-voters .bot-vote').first().isVisible());
    assert.match(await p.locator('.vote-player[data-vote] .vote-voters').first().innerText(),/Bot [23]/);
   }
-  console.log('PASS mobile tap targets, short viewport, sticky button and identified votes');
+  console.log('PASS mobile tap targets, short viewport, fixed vote dock during scroll and identified votes');
   // Reload a guest after a partial vote and verify the authoritative state returns.
   const guest=guests[0];await guest.reload({waitUntil:'domcontentloaded'});
   await guest.waitForSelector('.vote-player[data-vote]:visible');
+  assert.ok(await guest.locator('#voteDock > #finishBtn').isVisible(),'vote dock restored after reconnect');
   await guest.waitForFunction(()=>bots.map(b=>b.name).join(',')==='Bot 2,Bot 3,Bot 4,Bot 5'&&hostPeer?.admitted);
   console.log('PASS reconnect retained vote and bot roster');
   for(const p of pages){
@@ -186,6 +205,7 @@ async function expectPreview(){
    await p.click('#finishBtn');
   }
   await Promise.all(pages.map(p=>p.waitForSelector('.result-hero:visible')));
+  for(const p of pages)assert.equal(await p.locator('#voteDock > #finishBtn').count(),0,'vote dock cleared for results');
   const scores=await host.evaluate(()=>netScores);
   assert.equal(Object.keys(scores).length,8);
   for(const p of pages){
@@ -232,6 +252,7 @@ async function expectPreview(){
   }
   await host.click('.result-next');
   await Promise.all(pages.map(p=>p.waitForSelector('#answers input:visible')));
+  for(const p of pages)assert.ok(await p.locator('.game-shell > #finishBtn').isVisible(),'submit restored in round layout');
   assert.deepEqual(errors,[]);
   console.log('PASS 8-player mixed results, scroll, synchronized score, next round and no page errors',scores);
  }finally{await browser.close()}

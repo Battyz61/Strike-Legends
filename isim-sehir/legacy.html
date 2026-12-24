@@ -116,7 +116,21 @@ button,input,select,textarea{font:inherit;color:inherit;min-width:0}button{curso
 .vote-player .ai-info{grid-column:2/-1;grid-row:3}
 .vote-player .ai-info-btn{min-height:36px;font-size:15px}
 .vote-player[data-owner="me"]{background:#f5f7fc;margin-inline:-6px;padding-inline:6px;border-radius:4px}
-#game.voting-phase #finishBtn{position:sticky;bottom:calc(10px + env(safe-area-inset-bottom,0px));z-index:28;box-shadow:2px 2px 0 #9aa8cb,0 0 0 5px var(--paper)}
+/* Oylama eylemini kaydırılan cevap listesinden ayır. Safari'de sticky
+   listeyle birlikte hareket edebildiği için aynı düğme alt dock'a taşınır. */
+#voteDock:empty{display:none}
+#game.voting-phase #voteDock:not(:empty){
+ position:fixed;bottom:0;left:0;right:0;margin-inline:auto;width:min(calc(100% - 28px),820px);z-index:30;
+ background:var(--paper);border-top:1px solid var(--line);
+ padding:10px max(14px,env(safe-area-inset-right,0px)) calc(10px + env(safe-area-inset-bottom,0px)) max(14px,env(safe-area-inset-left,0px));
+}
+#game.voting-phase #voteDock #finishBtn{position:static;inset:auto;width:100%;min-height:52px;box-shadow:none}
+#game.voting-phase .game-shell{padding-bottom:calc(var(--vote-footer-height,110px) + 16px)}
+@media(max-width:700px){
+ #game #voteDock{flex:none}
+ #game.voting-phase #voteDock:not(:empty){position:static;inset:auto;margin:0;width:100%;transform:none}
+ #game.voting-phase .game-shell{padding-bottom:28px}
+}
 #game.voting-phase .vote-player{scroll-margin-bottom:80px}
 .vote-circle:disabled.selected{opacity:1}
 @media(max-width:700px){
@@ -200,7 +214,7 @@ body:has(#game.wheel-selection.round-phase:not(.hidden)) #reactionContainer{disp
 <footer class="room-start"><div><strong id="roomStartTitle">Hazır mısınız?</strong><span id="roomStartDesc">Herkes katıldığında oyunu başlat.</span></div><button id="startBtn" class="room-start-btn" onclick="startGame()">Oyunu Başlat →</button></footer>
 </div></section>
 <section id="game" class="screen-game hidden"><div class="game-shell"><header class="game-header"><div class="game-brand"><span></span> İsim Şehir</div><div style="display:flex;align-items:center;gap:8px;"><button id="muteBtn" class="room-icon-btn mute-btn" type="button" data-sound-toggle aria-label="Sesi Aç/Kapat" title="Ses Aç/Kapat"><svg class="sound-ink" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#1C2F6B" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3zM15 9q3 3 0 6M18 6q6 6 0 12"/></svg></button><span id="roundNo" class="roundnum">1. Tur</span><button class="room-icon-btn" onclick="openGameMenu()">Menü</button></div></header><div id="roundTransition" class="round-transition" role="status" aria-live="polite" aria-hidden="true"><div class="round-transition-card"><div class="round-transition-kicker">YENİ TUR HAZIRLANIYOR</div><div id="roundTransitionTitle" class="round-transition-title">3. TUR</div><div id="roundTransitionSub" class="round-transition-sub">Harf hazırlanıyor...</div><div class="round-transition-progress"><span></span><span></span><span></span></div></div></div><div id="gameNetBanner" class="game-net-banner hidden"><span id="gameNetText">🟠 Bağlantı kesildi — yeniden bağlanılıyor...</span><button type="button" class="reconnect-btn" onclick="forceReconnect()">🔄 Yeniden Bağlan</button></div><div id="wheelArea" class="wheel-wrap"><div class="wheel-pointer"></div><div id="wheel" class="wheel"><div id="letter" class="wheel-center">?</div></div><div id="wheelBurst" class="wheel-burst">HARF HAZIR</div></div><div id="wheelLabel" class="wheel-label">Harf seçiliyor...</div><div id="rushBanner" class="rush-banner hidden"><span class="rush-icon">🛑</span><span class="rush-kicker">İSİM ŞEHİR DURDU!</span><span id="rushText" class="rush-sub">Rakip bitirdi, son 15 saniye!</span></div>
-<div class="timer-hud" id="timerHud"><div class="timer-row"><span>KALAN SÜRE</span><strong id="compactLetter"></strong><span id="compactDot" aria-hidden="true">·</span><strong id="timer">120 sn</strong></div><div class="timer-track"><div id="timerFill" class="timer-fill"></div></div></div><div id="livePlayerProgress" class="live-progress hidden" aria-live="polite"></div><div id="status" class="status">Cevaplarını seçilen harfle doldur.</div><div id="answers" class="answers"></div><button id="finishBtn" class="game-submit-btn" onclick="finishRound()">Cevapları Gönder →</button><div class="scorebar"><div class="score"><span>Toplam Puan</span><b id="myScore">0</b></div><div class="score"><span id="leaderLabel">Lider</span><span id="leaderName">—</span><b id="enemyScore">0</b></div><div class="score"><span>Bu Tur</span><b id="roundScore">0</b></div></div></div><div id="resultDock"></div></section>
+<div class="timer-hud" id="timerHud"><div class="timer-row"><span>KALAN SÜRE</span><strong id="compactLetter"></strong><span id="compactDot" aria-hidden="true">·</span><strong id="timer">120 sn</strong></div><div class="timer-track"><div id="timerFill" class="timer-fill"></div></div></div><div id="livePlayerProgress" class="live-progress hidden" aria-live="polite"></div><div id="status" class="status">Cevaplarını seçilen harfle doldur.</div><div id="answers" class="answers"></div><button id="finishBtn" class="game-submit-btn" onclick="finishRound()">Cevapları Gönder →</button><div class="scorebar"><div class="score"><span>Toplam Puan</span><b id="myScore">0</b></div><div class="score"><span id="leaderLabel">Lider</span><span id="leaderName">—</span><b id="enemyScore">0</b></div><div class="score"><span>Bu Tur</span><b id="roundScore">0</b></div></div></div><footer id="voteDock" aria-label="Oylama işlemleri"></footer><div id="resultDock"></div></section>
 </main>
 <div id="gameMenu" class="menu-overlay" onclick="if(event.target===this)closeGameMenu()"><div class="menu-box"><h2>Oyun Menüsü</h2><p>Oyundan çıkabilir, ana menüye dönebilir veya oyuna devam edebilirsin.</p><button class="btn cancel-btn" onclick="closeGameMenu()">Oyuna Devam Et</button><button class="btn secondary" onclick="returnToMainMenu()">Ana Menüye Dön</button><button class="btn danger-btn" onclick="leaveGame()">Odadan Çık</button></div></div><div id="toast" class="toast"></div>
 <div id="reactionContainer" class="reaction-container" aria-hidden="true"></div>
@@ -269,7 +283,15 @@ function scrollGameTop(){
  document.body.scrollTop=0;
  window.scrollTo(0,0);
 }
-function clearResultDock(){const dock=$('resultDock');if(dock)dock.replaceChildren()}
+function mountVoteDock(){
+ const dock=$('voteDock'),button=$('finishBtn');
+ if(dock&&button&&button.parentElement!==dock)dock.appendChild(button);
+}
+function clearVoteDock(){
+ const dock=$('voteDock'),button=$('finishBtn'),shell=$('game')?.querySelector('.game-shell');
+ if(dock&&button&&shell&&button.parentElement===dock)shell.insertBefore(button,shell.querySelector('.scorebar'));
+}
+function clearResultDock(){clearVoteDock();const dock=$('resultDock');if(dock)dock.replaceChildren()}
 function mountResultDock(){const footer=$('answers').querySelector('.result-actions');clearResultDock();if(footer)$('resultDock').appendChild(footer)}
 function cancelRoundTransition(){
  roundTransitionSerial++;
@@ -2230,7 +2252,7 @@ function showVoting(sync=null){
  html+='</div>' +
   '<div class="vote-summary"><span style="display:inline-flex;align-items:center;gap:7px"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#1C2F6B" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 11 3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>Senin değerlendirmen</span><b id="voteCount">0 / 0</b></div>' +
  '</div>';
- $('answers').innerHTML=html;$('answers').classList.remove('hidden-answers');$('finishBtn').classList.remove('submitted','waiting','votes-complete','votes-waiting');$('finishBtn').disabled=false;$('finishBtn').onclick=completeVoting;$('status').textContent='Cevapları değerlendir ve oylarını tamamla.';
+ $('answers').innerHTML=html;$('answers').classList.remove('hidden-answers');$('finishBtn').classList.remove('hidden','submitted','waiting','votes-complete','votes-waiting');$('finishBtn').style.display='';$('finishBtn').disabled=false;$('finishBtn').onclick=completeVoting;mountVoteDock();$('status').textContent='Cevapları değerlendir ve oylarını tamamla.';
  // Rehydrate votes after a reconnect so a player does not lose their progress.
  Object.entries(syncedVotes).forEach(([key,val])=>{
    const parts=key.split('|');if(parts.length<3)return;
@@ -2976,6 +2998,13 @@ function showRoundTransition(done){
    measureResultFooter();
  }
  new MutationObserver(syncResultFooter).observe(document.getElementById('resultDock'),{childList:true});
+ const voteDock=document.getElementById('voteDock');
+ function measureVoteDock(){
+   if(voteDock?.getClientRects().length)game.style.setProperty('--vote-footer-height',Math.ceil(voteDock.getBoundingClientRect().height)+'px');
+ }
+ if(window.ResizeObserver&&voteDock)new ResizeObserver(measureVoteDock).observe(voteDock);
+ if(voteDock)new MutationObserver(measureVoteDock).observe(voteDock,{childList:true});
+
  new MutationObserver(measureResultFooter).observe(game,{attributes:true,attributeFilter:['class']});
  // Recheck after the native keyboard animation settles, including Safari's last pan.
  let settleTimer;

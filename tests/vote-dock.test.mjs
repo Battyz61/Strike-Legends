@@ -1,0 +1,31 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import vm from 'node:vm';
+const html=readFileSync(new URL('../isim-sehir/legacy.html',import.meta.url),'utf8');
+test('Voting dock moves the original submit control and safely restores it across phases',()=>{
+ const scorebar={}, button={parentElement:null,onclick:()=>1};
+ const moves=[];
+ const shell={querySelector:s=>s==='.scorebar'?scorebar:null,insertBefore(b,before){assert.equal(b,button);assert.equal(before,scorebar);b.parentElement=this;moves.push('restore')}};
+ const dock={appendChild(b){assert.equal(b,button);b.parentElement=this;moves.push('mount')}};
+ const resultDock={replaceChildren(){moves.push('clear-results')}};
+ button.parentElement=shell;
+ const game={querySelector:s=>s==='.game-shell'?shell:null};
+ const ctx=vm.createContext({$:id=>({voteDock:dock,finishBtn:button,resultDock,game})[id]});
+ const source=html.slice(html.indexOf('function mountVoteDock()'),html.indexOf('function mountResultDock()'));
+ vm.runInContext(source,ctx);
+ ctx.mountVoteDock();ctx.mountVoteDock();assert.equal(button.parentElement,dock);
+ ctx.clearResultDock();assert.equal(button.parentElement,shell);
+ assert.equal(button.onclick(),1);
+ assert.deepEqual(moves,['mount','restore','clear-results']);
+});
+test('Dock sits outside the scrolling shell with safe-area padding and no sticky vote button',()=>{
+ assert.match(html,/<\/div><footer id="voteDock" aria-label="Oylama işlemleri"><\/footer><div id="resultDock">/);
+ assert.equal((html.match(/id="finishBtn"/g)||[]).length,1);
+ assert.match(html,/#game\.voting-phase #voteDock:not\(:empty\)\{\s*position:fixed;bottom:0/);
+ assert.match(html,/#game #voteDock\{flex:none\}/);
+ assert.match(html,/#game\.voting-phase #voteDock:not\(:empty\)\{position:static/);
+ assert.match(html,/env\(safe-area-inset-bottom,0px\)/);
+ assert.doesNotMatch(html,/#game\.voting-phase #finishBtn\{position:sticky/);
+ assert.match(html,/onclick=completeVoting;mountVoteDock\(\);/);
+});
