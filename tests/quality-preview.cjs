@@ -7,8 +7,12 @@ const assert=require('node:assert/strict');
 const BASE='https://isim-sehir-preview.batuhantysz.workers.dev/';
 async function expectPreview(){
  for(let i=0;i<36;i++){
-  const res=await fetch(BASE+'?quality=wheel-host-sync-v4');
-  if(res.ok&&(await res.text()).includes('function roundSyncRemainingMs(data)'))return;
+  const res=await fetch(BASE+'?quality=shared-page-sound-v5');
+  if(res.ok&&(await res.text()).includes('/sayfa-cevir.js')){
+   const sound=await fetch(BASE+'isim-sehir-sesler.js?quality=shared-page-sound-v5');
+   const page=await fetch(BASE+'sayfa-cevir.js?quality=shared-page-sound-v5');
+   if(sound.ok&&page.ok&&(await sound.text()).includes('const playPageSound = render')&&(await page.text()).includes('function sayfaSesi()'))return;
+  }
   await new Promise(resolve=>setTimeout(resolve,5000));
  }
  throw Error('Current preview revision was not served');
@@ -20,7 +24,12 @@ async function expectPreview(){
  try{
   const specs=[{name:'Kalite Host',width:1366},{name:'UzunOyuncuAdı320',width:320},{name:'Kalite390',width:390},{name:'Kalite430',width:430}];
   for(const {name,width} of specs){
-   const ctx=await browser.newContext({viewport:{width,height:844},isMobile:width<500,hasTouch:width<500,reducedMotion:'reduce'});
+   const ctx=await browser.newContext({viewport:{width,height:844},isMobile:width<500,hasTouch:width<500,reducedMotion:width===1366||width===320?'no-preference':'reduce'});
+   await ctx.addInitScript(()=>{
+    window.pageTestDurations=[];
+    const proto=AudioBufferSourceNode.prototype, start=proto.start;
+    proto.start=function(...args){if(this.buffer)window.pageTestDurations.push(this.buffer.duration);return start.apply(this,args)};
+   });
    const p=await ctx.newPage();
    p.setDefaultTimeout(30000);
    p.on('pageerror',e=>errors.push(name+': '+e.message));
@@ -39,14 +48,25 @@ async function expectPreview(){
   await host.locator('.notebook-settings select').nth(3).selectOption('3');
   await host.getByRole('button',{name:'Oda Oluştur',exact:true}).click();
   await host.waitForSelector('#room-pages:not([inert]) #room:visible');
+  const pageDurations=await host.evaluate(()=>window.pageTestDurations);
+  assert.equal(pageDurations.filter(t=>Math.abs(t-1.1)<0.01).length,1,'one supplied page sound');
+  assert.equal(pageDurations.filter(t=>Math.abs(t-0.35)<0.01).length,0,'no competing send sound on entry');
   const code=(await host.innerText('#roomCode')).trim();
   await Promise.all(guests.map(async(p,i)=>{
+   if(i===0){
+    await p.locator('[data-sound-toggle]:visible').first().click();
+    assert.equal(await p.evaluate(()=>window.SESLER.isMuted()),true);
+   }
    await p.locator('.notebook-tabs button:last-child').click();
    await p.fill('#notebook-guest',specs[i+1].name);
    await p.fill('#notebook-code',code);
    await p.locator('.join-column .paper-button').click();
    await p.waitForSelector('#room-pages:not([inert]) #room:visible');
+   const durations=await p.evaluate(()=>window.pageTestDurations);
+   assert.equal(durations.filter(t=>Math.abs(t-1.1)<0.01).length,0,'muted or reduced-motion entry is silent');
+   assert.equal(durations.filter(t=>Math.abs(t-0.35)<0.01).length,0,'no competing send sound');
   }));
+  console.log('PASS actual page turn once, no send sound, muted and reduced-motion entry silent');
   await host.waitForFunction(()=>Object.keys(onlinePlayers).length===4);
   await host.click('#botBtn');
   await host.waitForFunction(()=>bots.length===1);
