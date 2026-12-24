@@ -7,8 +7,8 @@ const assert=require('node:assert/strict');
 const BASE='https://isim-sehir-preview.batuhantysz.workers.dev/';
 async function expectPreview(){
  for(let i=0;i<36;i++){
-  const res=await fetch(BASE+'?quality=bot-roster-r2');
-  if(res.ok&&(await res.text()).includes('function applyBotRoster(roster)'))return;
+  const res=await fetch(BASE+'?quality=round-result-v3');
+  if(res.ok&&(await res.text()).includes('function renderRoundRanking(cumulative,participantCount)'))return;
   await new Promise(resolve=>setTimeout(resolve,5000));
  }
  throw Error('Current preview revision was not served');
@@ -35,7 +35,7 @@ async function expectPreview(){
   await Promise.all(pages.map(p=>checkLayout(p,'home')));
   await host.fill('#notebook-host',specs[0].name);
   await host.locator('.notebook-settings select').nth(1).selectOption('off');
-  await host.locator('.notebook-settings select').nth(2).selectOption('6');
+  await host.locator('.notebook-settings select').nth(2).selectOption('8');
   await host.locator('.notebook-settings select').nth(3).selectOption('3');
   await host.getByRole('button',{name:'Oda Oluştur',exact:true}).click();
   await host.waitForSelector('#room-pages:not([inert]) #room:visible');
@@ -56,7 +56,11 @@ async function expectPreview(){
   await host.waitForFunction(()=>bots.length===1&&bots[0].name==='Bot 2');
   await host.click('#botBtn');
   await host.waitForFunction(()=>bots.map(b=>b.name).join(',')==='Bot 2,Bot 3');
-  await Promise.all(pages.map(p=>p.waitForFunction(()=>bots.map(b=>b.name).join(',')==='Bot 2,Bot 3'&&Object.keys(onlinePlayers).length===4)));
+  for(let i=3;i<=4;i++){
+   await host.click('#botBtn');
+   await host.waitForFunction(n=>bots.length===n,i);
+  }
+  await Promise.all(pages.map(p=>p.waitForFunction(()=>bots.map(b=>b.name).join(',')==='Bot 2,Bot 3,Bot 4,Bot 5'&&Object.keys(onlinePlayers).length===4)));
   await Promise.all(pages.map(p=>checkLayout(p,'lobby')));
   console.log('PASS independent desktop + 320/390/430 px clients, noncontiguous bot roster');
   // Two categories keeps the end-to-end test short. Use actual UI.
@@ -95,7 +99,7 @@ async function expectPreview(){
   // Reload a guest after a partial vote and verify the authoritative state returns.
   const guest=guests[0];await guest.reload({waitUntil:'domcontentloaded'});
   await guest.waitForSelector('.vote-player[data-vote]:visible');
-  await guest.waitForFunction(()=>bots.map(b=>b.name).join(',')==='Bot 2,Bot 3'&&hostPeer?.admitted);
+  await guest.waitForFunction(()=>bots.map(b=>b.name).join(',')==='Bot 2,Bot 3,Bot 4,Bot 5'&&hostPeer?.admitted);
   console.log('PASS reconnect retained vote and bot roster');
   for(const p of pages){
    for(const b of await p.locator('[data-vote-action=yes]:visible').all())await b.click();
@@ -103,14 +107,46 @@ async function expectPreview(){
   }
   await Promise.all(pages.map(p=>p.waitForSelector('.result-hero:visible')));
   const scores=await host.evaluate(()=>netScores);
-  assert.equal(Object.keys(scores).length,6);
+  assert.equal(Object.keys(scores).length,8);
   for(const p of pages){
    assert.deepEqual(await p.evaluate(()=>netScores),scores);
    await checkLayout(p,'results');
+   const result=await p.evaluate(()=>{
+    const panel=document.querySelector('.round-result-panel'),doc=document.documentElement;
+    const rows=[...panel.querySelectorAll('.round-rank-row')];
+    const answers=[...panel.querySelectorAll('.answer-result')];
+    const rank=rows.map(row=>({name:row.querySelector('.leader-name').textContent,score:Number(row.querySelector('.leader-gain').textContent),self:row.classList.contains('is-self')}));
+    const footer=document.querySelector('#resultDock .result-next').getBoundingClientRect();
+    const hero=panel.querySelector('.result-hero'),label=hero.querySelector('h2').getBoundingClientRect(),gain=hero.querySelector('.big-score').getBoundingClientRect();
+    const scroller=document.querySelector('#game .game-shell');
+    return {rank,me,answers:answers.map(a=>({text:a.textContent,meta:a.querySelector('.answer-meta').textContent,icons:a.querySelectorAll('.result-mark svg').length})),footerBottom:footer.bottom,footerHeight:footer.height,labelTop:label.top,labelBottom:label.bottom,gainTop:gain.top,gainBottom:gain.bottom,theme:[...doc.querySelectorAll('meta[name="theme-color"]')].map(m=>m.content),rules:panel.querySelector('.score-rules').querySelectorAll('svg').length,scrollHeight:scroller.scrollHeight,clientHeight:scroller.clientHeight};
+   });
+   assert.equal(result.rank.length,8);
+   assert.equal(result.rank.filter(r=>r.self).length,1);
+   assert.deepEqual(result.rank.map(r=>r.score),Object.values(scores).map(v=>Number(Number(v).toFixed(2))).sort((a,b)=>b-a));
+   assert.equal(result.rank.find(r=>r.self).score,Number(Number(scores[result.me]).toFixed(2)));
+   assert.equal(result.rank.find(r=>r.self).name,'Sen');
+   assert.equal(result.answers.length,2);
+   assert.ok(result.answers.every(a=>a.icons===1&&/\d+ kabul · \d+ ret/.test(a.meta)&&!a.text.includes('Kabul edildi')&&!a.text.includes('Çoğunluk doğru')));
+   assert.ok(result.answers.some(a=>a.meta.includes('aynı cevap')));
+   assert.equal(result.rules,2);
+   assert.deepEqual(result.theme,['#FBFAF4']);
+   assert.ok(result.labelTop<result.gainBottom&&result.gainTop<result.labelBottom,'header on same row');
+   assert.ok(result.footerBottom<=844+2&&result.footerHeight>=48,'result dock visible');
+   if(p!==host){
+    const width=(await p.viewportSize()).width;
+    await p.setViewportSize({width,height:450});
+    const shell=p.locator('#game .game-shell');
+    await p.waitForFunction(()=>{const s=document.querySelector('#game .game-shell');return s.scrollHeight>s.clientHeight+20});
+    await shell.evaluate(el=>el.scrollTop=el.scrollHeight);
+    assert.ok(await shell.evaluate(el=>el.scrollTop>0),'8-player result can scroll');
+    const footer=await p.locator('#resultDock .result-next').boundingBox();assert.ok(footer.y+footer.height<=452);
+    await p.setViewportSize({width,height:844});
+   }
   }
   await host.click('.result-next');
   await Promise.all(pages.map(p=>p.waitForSelector('#answers input:visible')));
   assert.deepEqual(errors,[]);
-  console.log('PASS 6-player mixed synchronized score, next round and no page errors',scores);
+  console.log('PASS 8-player mixed results, scroll, synchronized score, next round and no page errors',scores);
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});
