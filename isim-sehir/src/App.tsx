@@ -33,6 +33,28 @@ function sayfaCevir(eski: HTMLElement, yeni: HTMLElement) {
   scrollTo(0, 0)
 }
 
+const menuLetters = ["?", "B", "D", "M", "S", "T", "Y", "Ç", "İ"]
+function MenuLetterCycle({ active }: { active: boolean }) {
+  const [index, setIndex] = useState(0)
+  useEffect(() => {
+    const motion = window.matchMedia("(prefers-reduced-motion: reduce)")
+    let timer: number | undefined
+    const reset = () => {
+      if (timer !== undefined) window.clearInterval(timer)
+      timer = undefined
+      setIndex(0)
+      if (active && !motion.matches) timer = window.setInterval(() => setIndex(i => (i + 1) % menuLetters.length), 2400)
+    }
+    reset()
+    motion.addEventListener?.("change", reset)
+    return () => {
+      if (timer !== undefined) window.clearInterval(timer)
+      motion.removeEventListener?.("change", reset)
+    }
+  }, [active])
+  return <span className="menu-letter-cycle">{menuLetters[index]}</span>
+}
+
 export default function App() {
   const [exitNotice, setExitNotice] = useState(() => {
     try { return sessionStorage.getItem("isimSehirExitNotice") || "" } catch { return "" }
@@ -125,9 +147,13 @@ export default function App() {
     <main className="notebook-menu" inert={!!pending} aria-busy={!!pending}>
       <header className="notebook-heading">
         <h1>İsim Şehir</h1>
-        <button type="button" className="recent-name" data-sound-toggle ref={el=>{if(el)window.SESLER?.sync()}} aria-label="Sesi Kapat">🔊</button>
+        <svg className="menu-title-underline" viewBox="0 0 240 15" aria-hidden="true" fill="none">
+          <path d="M5 9 C44 5 74 12 111 7 S189 5 235 8" stroke="currentColor" strokeWidth="3" strokeLinecap="round"/>
+          <path d="M15 12 C91 8 163 13 225 10" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" opacity=".5"/>
+        </svg>
+        <button type="button" className="menu-sound-toggle" data-sound-toggle ref={el=>{if(el)window.SESLER?.sync()}} aria-label="Sesi Kapat">🔊</button>
         <p role="status">{exitNotice || "Kelime bul, puan topla, arkadaşlarınla yarış."}</p>
-        <div className="letter-tiles" aria-hidden="true"><span>A</span><span>K</span><span>?</span></div>
+        <div className="letter-tiles" aria-hidden="true"><span>A</span><span>K</span><MenuLetterCycle active={!pending}/></div>
       </header>
       <nav className="notebook-tabs" aria-label="Oda işlemleri">
         {["Oda Kur","Odaya Katıl"].map((label,i)=>(

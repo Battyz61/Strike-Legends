@@ -7,3 +7,20 @@
 @media(max-width:700px){body{background-image:repeating-linear-gradient(transparent 0 31px,var(--line) 31px 32px)}.notebook-menu{max-width:430px;padding:26px 20px 32px}.notebook-heading{margin-bottom:18px}.notebook-heading h1{font-size:52px}.notebook-heading p{font-size:18px}.letter-tiles{margin-top:13px}.letter-tiles span{width:48px;height:48px;font-size:28px}.notebook-grid{grid-template-columns:1fr;gap:15px}.notebook-tabs{display:flex;gap:7px;margin:0 0 14px}.notebook-tabs button{flex:1;min-height:43px;background:white;border:2px solid var(--ink);border-radius:6px}.notebook-tabs button[aria-pressed=true]{color:white;background:var(--ink)}.mobile-hidden{display:none}.paper-card{padding:16px;gap:9px}.paper-heading h2,.paper-card h2{font-size:26px}.paper-card input,.paper-card select{font-size:18px}.scoring-row{font-size:16px}.notebook-avatars{gap:3px}}
 @media(max-width:340px){.notebook-menu{padding:20px 12px}.notebook-avatars{grid-template-columns:repeat(4,minmax(0,1fr))}.scoring-row{font-size:15px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important;scroll-behavior:auto!important}}
+
+/* Ana menü dışında hiçbir ekranı etkilemeyen küçük defter dokunuşları. */
+.notebook-menu{position:relative;padding-top:max(clamp(24px,5vw,56px),calc(env(safe-area-inset-top,0px) + 24px))}
+.notebook-menu .menu-sound-toggle{position:absolute;top:max(8px,env(safe-area-inset-top,0px));right:max(12px,env(safe-area-inset-right,0px));width:44px;height:44px;min-width:44px;min-height:44px;display:grid;place-items:center;background:none;border:0;border-radius:8px;padding:0;color:var(--ink);font-size:22px;line-height:1;text-decoration:none}
+.notebook-menu .menu-sound-toggle svg{display:block;width:22px;height:22px}
+.notebook-menu .menu-title-underline{display:block;color:var(--red);width:clamp(142px,45%,265px);height:14px;margin:3px auto 0}
+.notebook-menu .notebook-heading{margin-bottom:38px}
+.notebook-menu .letter-tiles span{width:40px;height:40px;font-size:24.8px}
+.notebook-menu .letter-tiles span:nth-child(1){transform:rotate(-7deg)}
+.notebook-menu .letter-tiles span:nth-child(2){transform:rotate(4deg)}
+.notebook-menu .letter-tiles span:nth-child(3){transform:rotate(-3deg)}
+@media(max-width:700px){
+ .notebook-menu{padding-top:max(26px,calc(env(safe-area-inset-top,0px) + 24px))}
+ .notebook-menu .notebook-heading{margin-bottom:32px}
+ .notebook-menu .letter-tiles span{width:38.4px;height:38.4px;font-size:22.4px}
+}
+@media(max-width:340px){.notebook-menu{padding-top:max(24px,calc(env(safe-area-inset-top,0px) + 24px))}}
