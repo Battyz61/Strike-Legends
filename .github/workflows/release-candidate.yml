@@ -1,0 +1,45 @@
+name: İsim Şehir isolated main candidate
+on:
+  push:
+    branches: [dot/websocket-room-prototype]
+    paths: ['.github/workflows/release-candidate.yml']
+permissions:
+  contents: read
+concurrency:
+  group: isim-sehir-release-candidate
+  cancel-in-progress: true
+jobs:
+  local-worker:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ba13c08d06b3ff249699ba9605db3d6133a2cbd8
+          path: candidate
+          persist-credentials: false
+      - run: npm --prefix candidate install --no-audit --no-fund
+      - run: npm --prefix candidate run build
+      - run: cd candidate && node --test tests/*.test.mjs && node tests/sound.cjs
+      - run: npm install --prefix tests --no-save --ignore-scripts playwright@1.56.1
+      - run: npx --prefix tests playwright install --with-deps chromium webkit
+      - name: Test the exact main-based build on a local Cloudflare runtime
+        shell: bash
+        env:
+          WRANGLER_SEND_METRICS: 'false'
+        run: |
+          set -euo pipefail
+          (cd candidate && npx --no-install wrangler dev --local --ip 127.0.0.1 --port 8787 --persist-to /tmp/isim-sehir-test-state) > /tmp/isim-sehir-worker.log 2>&1 &
+          WORKER_PID=$!
+          trap 'kill "$WORKER_PID" 2>/dev/null || true; cat /tmp/isim-sehir-worker.log' EXIT
+          for n in $(seq 1 45); do
+            if curl -fsS http://127.0.0.1:8787/ -o /tmp/isim-sehir-local-index; then break; fi
+            sleep 2
+          done
+          cmp /tmp/isim-sehir-local-index candidate/isim-sehir/dist/index.html
+          node tests/rooms-e2e.cjs http://127.0.0.1:8787/
+          sed "s@const BASE='https://isim-sehir-preview.batuhantysz.workers.dev/';@const BASE='http://127.0.0.1:8787/';@" tests/mobile-matrix.cjs > tests/mobile-matrix-local.cjs
+          QUALITY_BROWSER=webkit node tests/mobile-matrix-local.cjs
