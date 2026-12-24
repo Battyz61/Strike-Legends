@@ -7,10 +7,10 @@ const assert=require('node:assert/strict');
 const BASE='https://isim-sehir-preview.batuhantysz.workers.dev/';
 async function expectPreview(){
  for(let i=0;i<36;i++){
-  const res=await fetch(BASE+'?quality=round-dock-v1');
+  const res=await fetch(BASE+'?quality=round-dock-v2');
   if(res.ok){
    const html=await res.text();
-   if(!html.includes('function mountRoundDock()')||!html.includes('roundPlayerAvatars')){await new Promise(resolve=>setTimeout(resolve,5000));continue;}
+   if(!html.includes('function queueKeyboardFocus()')||!html.includes('roundPlayerAvatars')){await new Promise(resolve=>setTimeout(resolve,5000));continue;}
    const css=html.match(/href="(\/assets\/index-[^"]+\.css)"/)?.[1];
    if(css){
     const asset=await fetch(new URL(css,BASE));
@@ -37,7 +37,7 @@ async function expectPreview(){
    const p=await ctx.newPage();
    p.setDefaultTimeout(30000);
    p.on('pageerror',e=>errors.push(name+': '+e.message));
-   await p.goto(BASE+'?quality=round-dock-v1',{waitUntil:'domcontentloaded'});
+   await p.goto(BASE+'?quality=round-dock-v2',{waitUntil:'domcontentloaded'});
    await p.waitForSelector('#roundDock',{state:'attached'});
    pages.push(p);
   }
@@ -279,7 +279,7 @@ async function expectPreview(){
   for(const p of pages)assert.equal(await p.locator('#roundPlayerAvatars [data-submitted=true]:not([data-round-player^="Bot "])').count(),0,'human ticks reset on next round');
   const soloCtx=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,reducedMotion:'reduce'});
   const solo=await soloCtx.newPage();solo.on('pageerror',e=>errors.push('Solo: '+e.message));
-  await solo.goto(BASE+'?quality=round-dock-v1',{waitUntil:'domcontentloaded'});await solo.fill('#notebook-host','Solo Test');
+  await solo.goto(BASE+'?quality=round-dock-v2',{waitUntil:'domcontentloaded'});await solo.fill('#notebook-host','Solo Test');
   await solo.locator('.notebook-settings select').nth(1).selectOption('off');
   await solo.getByRole('button',{name:'Oda Oluştur',exact:true}).click();
   await solo.waitForSelector('#room-pages:not([inert]) #room:visible');await solo.click('#startBtn');await solo.waitForSelector('#answers input:visible');
@@ -300,7 +300,7 @@ async function expectPreview(){
    window.testKeyboardPan=(height,top)=>{fake=height?{height,top}:null;v.dispatchEvent(new Event('resize'));v.dispatchEvent(new Event('scroll'))};
   });
   const full=await fullCtx.newPage();full.on('pageerror',e=>errors.push('Crowded: '+e.message));
-  await full.goto(BASE+'?quality=round-dock-v1',{waitUntil:'domcontentloaded'});
+  await full.goto(BASE+'?quality=round-dock-v2',{waitUntil:'domcontentloaded'});
   await full.waitForSelector('#roundDock',{state:'attached'});await full.fill('#notebook-host','Telefon Test');
   await full.locator('.notebook-settings select').nth(1).selectOption('off');
   await full.locator('.notebook-settings select').nth(2).selectOption('10');

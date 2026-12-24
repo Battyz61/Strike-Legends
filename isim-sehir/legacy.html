@@ -2994,7 +2994,7 @@ function showRoundTransition(done){
  const letter=document.getElementById('letter'), hud=document.getElementById('timerHud');
  const room=document.getElementById('room'), footer=room.querySelector('.room-start');
  const viewport=window.visualViewport;
- let frame=0;
+ let frame=0,focusFrame=0,focusTransition=false;
  // Safari can retain the keyboard pan after dismissal, even after a resize.
  // With no active editor let CSS size the game from the dynamic viewport.
  function viewportBox(){
@@ -3002,13 +3002,16 @@ function showRoundTransition(done){
    const height=viewport?.height||layout;
    const gap=Math.max(0,layout-height);
    const editing=game.classList.contains('compact-round')&&
-     document.activeElement?.matches('#answers input:enabled');
+     (document.activeElement?.matches('#answers input:enabled')||(focusTransition&&game.classList.contains('round-keyboard')));
    const keyboard=editing&&gap>0;
    const top=keyboard?Math.min(gap,Math.max(0,viewport?.offsetTop||0)):0;
    return {top,height:keyboard?height:layout,inset:keyboard?gap-top:0,keyboard};
  }
  function keepFieldVisible(){
    frame=0;
+   // WebKit reports the old active element during focusout/focusin. Read
+   // the settled viewport and focus together on the animation frame.
+   updateViewport();
    const active=document.activeElement;
    if(!game.classList.contains('compact-round')||!answers.contains(active)||active.tagName!=='INPUT')return;
    const scroller=mobileGameScroller(), bounds=scroller?.getBoundingClientRect();
@@ -3084,8 +3087,15 @@ function showRoundTransition(done){
      scheduleFocus();
    },350);
  }
- answers.addEventListener('focusin',refreshKeyboardLayout);
- answers.addEventListener('focusout',refreshKeyboardLayout);
+ // Do not resize the game to full height in the brief gap between two
+ // focused inputs (notably the iOS Next/Enter keyboard action).
+ function queueKeyboardFocus(){
+   focusTransition=true;
+   if(focusFrame)return;
+   focusFrame=requestAnimationFrame(()=>{focusFrame=0;focusTransition=false;refreshKeyboardLayout();});
+ }
+ answers.addEventListener('focusin',queueKeyboardFocus);
+ answers.addEventListener('focusout',queueKeyboardFocus);
  window.addEventListener('pageshow',refreshKeyboardLayout);
  viewport?.addEventListener('resize',refreshKeyboardLayout);
  viewport?.addEventListener('scroll',()=>{

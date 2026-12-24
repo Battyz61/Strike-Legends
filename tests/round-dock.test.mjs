@@ -24,3 +24,10 @@ test('Round top dock is outside scroll container and has static timer with limit
  assert.match(html,/Math.max\(top,bounds\?\.top\?\?top,strip\.bottom\)\+8/);
  assert.match(html,/if\(compact&&mobileGameScroller\(\)\)mountRoundDock\(\);else clearRoundDock\(\)/);
 });
+test('WebKit focus transfer is coalesced before reading the keyboard viewport',()=>{
+ assert.match(html,/let frame=0,focusFrame=0,focusTransition=false/);
+ assert.match(html,/focusTransition&&game\.classList\.contains\('round-keyboard'\)/);
+ assert.match(html,/focusFrame=requestAnimationFrame\(\(\)=>\{focusFrame=0;focusTransition=false;refreshKeyboardLayout\(\);\}\)/);
+ assert.match(html,/answers\.addEventListener\('focusin',queueKeyboardFocus\)/);
+ assert.match(html,/answers\.addEventListener\('focusout',queueKeyboardFocus\)/);
+});

@@ -3,12 +3,12 @@
 const {chromium,webkit}=require('playwright');
 const assert=require('node:assert/strict');
 const BASE='https://isim-sehir-preview.batuhantysz.workers.dev/';
-const URL=BASE+'?quality=mobile-matrix-v1';
+const URL=BASE+'?quality=mobile-matrix-v2';
 const engine=process.env.QUALITY_BROWSER==='webkit'?'webkit':'chromium';
 const widths=[390,320,430,375,414,360,390,320,430,390];
 async function expectPreview(){
  for(let i=0;i<40;i++){
-  try{const r=await fetch(URL);if(r.ok&&(await r.text()).includes('function mountRoundDock()'))return}catch{}
+  try{const r=await fetch(URL);if(r.ok&&(await r.text()).includes('function queueKeyboardFocus()'))return}catch{}
   await new Promise(r=>setTimeout(r,5000));
  }
  throw Error('New round dock not served');
@@ -52,14 +52,17 @@ async function runCapacity(browser,count){
   const height=count%2===0?320:350,top=count%2===0?210:156;
   await fields.first().focus();await p.evaluate(([h,t])=>window.testKeyboardPan(h,t),[height,top]);
   await p.waitForFunction(([h,t])=>{const g=document.querySelector('#game').getBoundingClientRect();return Math.abs(g.top-t)<=2&&Math.abs(g.height-h)<=2&&document.querySelector('#game').classList.contains('round-keyboard')},[height,top]);
-  const waitInput=()=>p.waitForFunction(()=>{const f=document.activeElement.getBoundingClientRect(),r=document.querySelector('#game .game-shell').getBoundingClientRect();return f.top>=r.top-1&&f.bottom<=r.bottom+1});
+  const waitInput=()=>p.waitForFunction(([h,t])=>{const g=document.querySelector('#game').getBoundingClientRect(),f=document.activeElement.getBoundingClientRect(),r=document.querySelector('#game .game-shell').getBoundingClientRect();return document.activeElement.matches('#answers input:enabled')&&Math.abs(g.top-t)<=2&&Math.abs(g.height-h)<=2&&f.top>=r.top-1&&f.bottom<=r.bottom+1},[height,top]);
   await waitInput();const start=await snapshot();
   assert.ok(start.timerBottom<=start.listTop+1&&start.icons&&start.overflow<=2,JSON.stringify(start));
   // Focus every field, including the native Next/Enter handler on the first.
   const n=await fields.count();assert.ok(n>=6);
   for(let i=1;i<n;i++){
+   await p.evaluate(()=>{window.__timerFrames=[];window.__trackTimerFrames=true;const tick=()=>{if(!window.__trackTimerFrames)return;window.__timerFrames.push(document.querySelector('#timerHud').getBoundingClientRect().top);requestAnimationFrame(tick)};requestAnimationFrame(tick)});
    if(i===1)await fields.nth(0).press('Enter');else await fields.nth(i).focus();
    await waitInput();const s=await snapshot();
+   const frames=await p.evaluate(()=>{window.__trackTimerFrames=false;return window.__timerFrames});
+   assert.ok(frames.every(y=>Math.abs(y-start.timerTop)<=2),'timer jumped across a rendered frame '+JSON.stringify(frames));
    assert.ok(Math.abs(s.timerTop-start.timerTop)<=2&&Math.abs(s.timerBottom-start.timerBottom)<=2&&s.fieldTop>=s.listTop-1&&s.fieldBottom<=s.listBottom+1,JSON.stringify(s));
   }
   const last=await snapshot();assert.ok(last.scroll>0,'list scrolls while the timer stays fixed');
