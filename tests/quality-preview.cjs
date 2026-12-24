@@ -7,8 +7,8 @@ const assert=require('node:assert/strict');
 const BASE='https://isim-sehir-preview.batuhantysz.workers.dev/';
 async function expectPreview(){
  for(let i=0;i<36;i++){
-  const res=await fetch(BASE+'?quality=round-result-v3');
-  if(res.ok&&(await res.text()).includes('function renderRoundRanking(cumulative,participantCount)'))return;
+  const res=await fetch(BASE+'?quality=wheel-host-sync-v4');
+  if(res.ok&&(await res.text()).includes('function roundSyncRemainingMs(data)'))return;
   await new Promise(resolve=>setTimeout(resolve,5000));
  }
  throw Error('Current preview revision was not served');
@@ -34,7 +34,7 @@ async function expectPreview(){
   };
   await Promise.all(pages.map(p=>checkLayout(p,'home')));
   await host.fill('#notebook-host',specs[0].name);
-  await host.locator('.notebook-settings select').nth(1).selectOption('off');
+  await host.locator('.notebook-settings select').nth(1).selectOption('on');
   await host.locator('.notebook-settings select').nth(2).selectOption('8');
   await host.locator('.notebook-settings select').nth(3).selectOption('3');
   await host.getByRole('button',{name:'Oda Oluştur',exact:true}).click();
@@ -67,7 +67,29 @@ async function expectPreview(){
   for(const cat of ['Şehir','Eşya','Bitki','Ülke'])await host.getByRole('button',{name:cat,exact:true}).click();
   await host.getByRole('button',{name:'Yaygın Harfler',exact:true}).click();
   await host.click('#startBtn');
+  // During the wheel all game controls are hidden and no deadline is armed.
+  await Promise.all(pages.map(async p=>{
+   await p.waitForSelector('#game.wheel-selection #wheel:visible');
+   const spinning=await p.evaluate(()=>{
+    const ids=['timerHud','finishBtn','answers','reactionBar','livePlayerProgress','status'];
+    const hidden=ids.every(id=>getComputedStyle(document.getElementById(id)).display==='none')&&getComputedStyle(document.querySelector('#game .scorebar')).display==='none';
+    return {hidden,deadline:roundDeadline,letter:document.querySelector('#letter').textContent,label:document.querySelector('#wheelLabel').textContent,wheel:document.querySelector('#wheelArea').getBoundingClientRect().width,mutedIcon:!!document.querySelector('#muteBtn .sound-ink')};
+   });
+   assert.equal(spinning.hidden,true);
+   assert.equal(spinning.deadline,0);
+   assert.equal(spinning.letter,'?');
+   assert.equal(spinning.label,'Harf seçiliyor...');
+   assert.ok(spinning.wheel>=200);
+   assert.equal(spinning.mutedIcon,true);
+   await checkLayout(p,'wheel');
+  }));
+  // The guest's animation cannot arm its own deadline. All clients get
+  // the host reveal snapshot and open with virtually the full duration.
   await Promise.all(pages.map(p=>p.waitForSelector('#answers input:visible')));
+  const clocks=await Promise.all(pages.map(p=>p.evaluate(()=>({deadline:roundDeadline,seconds,remaining:roundDeadline-Date.now(),selection:document.querySelector('#game').classList.contains('wheel-selection'),awaiting:!!roundState.awaitingHostReveal}))));
+  assert.ok(clocks.every(c=>c.remaining>=118000&&c.remaining<=120000&&c.seconds>=119&&!c.selection&&!c.awaiting),JSON.stringify(clocks));
+  assert.ok(Math.max(...clocks.map(c=>c.deadline))-Math.min(...clocks.map(c=>c.deadline))<1000,'host synced reveal');
+  console.log('PASS focused spinning wheel, deadline zero until host reveal, four synchronized clocks',clocks);
   const letter=await host.innerText('#letter');
   for(let i=0;i<pages.length;i++){
    const p=pages[i];assert.equal(await p.innerText('#letter'),letter);
@@ -81,7 +103,11 @@ async function expectPreview(){
   await short.waitForFunction(()=>{const t=document.querySelector('#timerHud').getBoundingClientRect();return t.bottom<=innerHeight&&t.top>=-1;});
   await checkLayout(short,'short viewport');
   await short.setViewportSize({width:390,height:844});
-  await Promise.all(pages.map(p=>p.click('#finishBtn')));
+  await host.click('#finishBtn');
+  const disabled=await host.locator('#finishBtn').evaluate(b=>({disabled:b.disabled,bg:getComputedStyle(b).backgroundColor}));
+  assert.equal(disabled.disabled,true);
+  assert.equal(disabled.bg,'rgb(227, 229, 233)');
+  await Promise.all(guests.map(p=>p.click('#finishBtn')));
   await Promise.all(pages.map(p=>p.waitForSelector('.vote-player:visible')));
   for(const p of pages){
    await checkLayout(p,'voting');

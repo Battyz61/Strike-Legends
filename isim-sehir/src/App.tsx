@@ -180,7 +180,7 @@ export default function App() {
     <main className="notebook-menu" inert={!!pending} aria-busy={!!pending}>
       <header className="notebook-heading">
         <h1>İsim Şehir</h1>
-        <button type="button" className="recent-name" data-sound-toggle ref={el=>{if(el)window.SESLER?.sync()}} aria-label="Sesi Kapat">🔊</button>
+        <button type="button" className="recent-name" data-sound-toggle ref={el=>{if(el)window.SESLER?.sync()}} aria-label="Sesi Kapat"><svg className="sound-ink" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#1C2F6B" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3zM15 9q3 3 0 6M18 6q6 6 0 12"/></svg></button>
         <p role="status">{exitNotice || "Kelime bul, puan topla, arkadaşlarınla yarış."}</p>
         <div className="letter-tiles" aria-hidden="true"><span>A</span><span>K</span><span>?</span></div>
       </header>

@@ -126,6 +126,21 @@ button,input,select,textarea{font:inherit;color:inherit;min-width:0}button{curso
  .vote-header{padding:12px}.vote-header .vote-title{font-size:25px}
 }
 @media(max-width:340px){.vote-player{grid-template-columns:minmax(0,1fr) auto}.vote-player .vote-info{grid-column:1}.vote-player .vote-actions{grid-column:2}}
+/* Keep the wheel in focus until the host reveals the letter. */
+#game.wheel-selection.round-phase :is(#timerHud,#finishBtn,.scorebar,#reactionBar,#livePlayerProgress,#answers,#status,#rushBanner){display:none!important}
+body:has(#game.wheel-selection.round-phase:not(.hidden)) #reactionContainer{display:none!important}
+#game.wheel-selection.round-phase .game-shell{min-height:max(0px,calc(100dvh - 68px));grid-template-rows:auto minmax(0,1fr) auto auto minmax(0,1fr);align-content:stretch}
+#game.wheel-selection.round-phase .game-header{grid-row:1}
+#game.wheel-selection.round-phase #wheelArea{grid-row:3;width:min(66vw,42dvh,340px);height:auto;aspect-ratio:1;align-self:center;margin:0 auto}
+#game.wheel-selection.round-phase #wheel{width:94%;height:94%;border-width:3px}
+#game.wheel-selection.round-phase .wheel-center{width:71%;height:71%;font-size:clamp(66px,21vw,150px)}
+#game.wheel-selection.round-phase #wheelLabel{grid-row:4;margin:0;text-align:center;font-size:clamp(23px,6vw,29px);color:var(--ink)}
+#game.wheel-selection.round-phase #gameNetBanner:not(.hidden){grid-row:2;align-self:start}
+#game.round-phase #finishBtn:disabled{background:#e3e5e9;color:#59616f;border-color:#9da4af;box-shadow:none;opacity:1;animation:none}
+[data-sound-toggle] .sound-ink{display:block;flex:none;width:22px;height:22px;stroke:var(--ink)}
+[data-sound-toggle]{display:inline-flex;align-items:center;justify-content:center}
+@media(max-width:700px){#game.wheel-selection.round-phase .game-shell{min-height:0;grid-template-rows:auto minmax(0,1fr) auto auto minmax(0,1fr)}}
+
 /* Turn result: notebook score sheet; only presentation, never scoring. */
 #game.results-phase:not(.final-phase) #roundNo{display:none}
 #game.results-phase:not(.final-phase) .result-panel{gap:14px}
@@ -178,13 +193,13 @@ button,input,select,textarea{font:inherit;color:inherit;min-width:0}button{curso
 </section>
 <div class="quick-info"><div class="quick-item"><b>Puan</b><span>Yeşil oy = +10</span></div><div class="quick-item"><b>Harf</b><span>Her tur yeni harf</span></div><div class="quick-item"><b>Çoklu</b><span>Arkadaşlarınla oyna</span></div></div>
 <section id="room" class="screen-room hidden"><div class="room-shell">
-<header class="room-header"><div><span class="room-eyebrow">İSİM ŞEHİR  /  LOBİ</span><h1>Oda <span>Hazır</span></h1><p>Oda kodunu paylaş, arkadaşlarını davet et.</p></div><div class="room-code-box"><span>ODA KODU</span><strong id="roomCode"></strong><div style="display:flex;gap:6px;"><button class="room-icon-btn" onclick="copyRoom(false)" title="Kodu Kopyala">Kopyala</button><button class="room-icon-btn" onclick="copyRoom(true)" title="Bağlantıyı Kopyala">Davet linki</button><button class="room-icon-btn" onclick="openGameMenu()">Menü</button><button type="button" class="room-icon-btn mute-btn" data-sound-toggle aria-label="Sesi Kapat">🔊</button></div></div></header>
+<header class="room-header"><div><span class="room-eyebrow">İSİM ŞEHİR  /  LOBİ</span><h1>Oda <span>Hazır</span></h1><p>Oda kodunu paylaş, arkadaşlarını davet et.</p></div><div class="room-code-box"><span>ODA KODU</span><strong id="roomCode"></strong><div style="display:flex;gap:6px;"><button class="room-icon-btn" onclick="copyRoom(false)" title="Kodu Kopyala">Kopyala</button><button class="room-icon-btn" onclick="copyRoom(true)" title="Bağlantıyı Kopyala">Davet linki</button><button class="room-icon-btn" onclick="openGameMenu()">Menü</button><button type="button" class="room-icon-btn mute-btn" data-sound-toggle aria-label="Sesi Kapat"><svg class="sound-ink" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#1C2F6B" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3zM15 9q3 3 0 6M18 6q6 6 0 12"/></svg></button></div></div></header>
 <section class="room-surface roster"><div class="surface-heading"><div><span>OYUNCULAR</span><h2>Kimler burada?</h2></div><b id="playerCount">1 kişi</b></div><div id="players" class="players"></div><div class="room-status-row"><div id="netStatus" class="room-status">🌐 Oda bağlantısı hazırlanıyor...</div><button id="reconnectBtn" type="button" class="reconnect-btn hidden" onclick="forceReconnect()">🔄 Yeniden Bağlan</button></div></section>
 <section id="categoryPanel" class="room-surface"><div class="surface-heading"><div><span>TUR İÇERİĞİ</span><h2>Kategoriler</h2></div><em style="display:inline-flex;align-items:center;gap:6px"><svg width="16" height="12" viewBox="0 0 24 16" aria-hidden="true" style="border-radius:2px;display:inline-block"><rect width="24" height="16" fill="#E30A17"/><circle cx="10.2" cy="8" r="4" fill="#fff"/><circle cx="11.4" cy="8" r="3.2" fill="#E30A17"/><polygon points="15.2,8 13.7,8.5 14.3,7.1 13.3,6 14.7,6.1 15.2,4.8 15.7,6.1 17.1,6 16.1,7.1 16.7,8.5" fill="#fff"/></svg>Türkçe</em></div><div id="categoryOptions" class="category-options"></div><button class="subtle-action" onclick="shuffleCats()">Karıştır <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M7 17 17 7M7 7h10v10"/></svg></button><div class="selection-heading"><span style="display:inline-flex;align-items:center;gap:6px"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7V4h16v3M9 20h6M12 4v16"/></svg>HARF HAVUZU</span><strong id="letterSelectionCount">28 / 28 seçili</strong></div><div id="letterOptions" class="letter-options"></div><div class="selection-actions"><button onclick="selectAllLetters()">Tümünü Seç</button><button onclick="selectCommonLetters()">Yaygın Harfler</button></div></section>
 <section class="room-surface setup"><div class="surface-heading"><div><span>ODA KURALLARI</span><h2>Maç ayarları</h2></div></div><div id="roomSettingsSummary" class="room-settings-summary"></div><button id="botBtn" class="secondary-room-btn" onclick="addBot()">＋ Bot ekle</button></section>
 <footer class="room-start"><div><strong id="roomStartTitle">Hazır mısınız?</strong><span id="roomStartDesc">Herkes katıldığında oyunu başlat.</span></div><button id="startBtn" class="room-start-btn" onclick="startGame()">Oyunu Başlat →</button></footer>
 </div></section>
-<section id="game" class="screen-game hidden"><div class="game-shell"><header class="game-header"><div class="game-brand"><span></span> İsim Şehir</div><div style="display:flex;align-items:center;gap:8px;"><button id="muteBtn" class="room-icon-btn mute-btn" type="button" data-sound-toggle aria-label="Sesi Aç/Kapat" title="Ses Aç/Kapat">🔊</button><span id="roundNo" class="roundnum">1. Tur</span><button class="room-icon-btn" onclick="openGameMenu()">Menü</button></div></header><div id="roundTransition" class="round-transition" role="status" aria-live="polite" aria-hidden="true"><div class="round-transition-card"><div class="round-transition-kicker">YENİ TUR HAZIRLANIYOR</div><div id="roundTransitionTitle" class="round-transition-title">3. TUR</div><div id="roundTransitionSub" class="round-transition-sub">Harf hazırlanıyor...</div><div class="round-transition-progress"><span></span><span></span><span></span></div></div></div><div id="gameNetBanner" class="game-net-banner hidden"><span id="gameNetText">🟠 Bağlantı kesildi — yeniden bağlanılıyor...</span><button type="button" class="reconnect-btn" onclick="forceReconnect()">🔄 Yeniden Bağlan</button></div><div id="wheelArea" class="wheel-wrap"><div class="wheel-pointer"></div><div id="wheel" class="wheel"><div id="letter" class="wheel-center">?</div></div><div id="wheelBurst" class="wheel-burst">HARF HAZIR</div></div><div id="wheelLabel" class="wheel-label">Harf seçiliyor...</div><div id="rushBanner" class="rush-banner hidden"><span class="rush-icon">🛑</span><span class="rush-kicker">İSİM ŞEHİR DURDU!</span><span id="rushText" class="rush-sub">Rakip bitirdi, son 15 saniye!</span></div>
+<section id="game" class="screen-game hidden"><div class="game-shell"><header class="game-header"><div class="game-brand"><span></span> İsim Şehir</div><div style="display:flex;align-items:center;gap:8px;"><button id="muteBtn" class="room-icon-btn mute-btn" type="button" data-sound-toggle aria-label="Sesi Aç/Kapat" title="Ses Aç/Kapat"><svg class="sound-ink" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#1C2F6B" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3zM15 9q3 3 0 6M18 6q6 6 0 12"/></svg></button><span id="roundNo" class="roundnum">1. Tur</span><button class="room-icon-btn" onclick="openGameMenu()">Menü</button></div></header><div id="roundTransition" class="round-transition" role="status" aria-live="polite" aria-hidden="true"><div class="round-transition-card"><div class="round-transition-kicker">YENİ TUR HAZIRLANIYOR</div><div id="roundTransitionTitle" class="round-transition-title">3. TUR</div><div id="roundTransitionSub" class="round-transition-sub">Harf hazırlanıyor...</div><div class="round-transition-progress"><span></span><span></span><span></span></div></div></div><div id="gameNetBanner" class="game-net-banner hidden"><span id="gameNetText">🟠 Bağlantı kesildi — yeniden bağlanılıyor...</span><button type="button" class="reconnect-btn" onclick="forceReconnect()">🔄 Yeniden Bağlan</button></div><div id="wheelArea" class="wheel-wrap"><div class="wheel-pointer"></div><div id="wheel" class="wheel"><div id="letter" class="wheel-center">?</div></div><div id="wheelBurst" class="wheel-burst">HARF HAZIR</div></div><div id="wheelLabel" class="wheel-label">Harf seçiliyor...</div><div id="rushBanner" class="rush-banner hidden"><span class="rush-icon">🛑</span><span class="rush-kicker">İSİM ŞEHİR DURDU!</span><span id="rushText" class="rush-sub">Rakip bitirdi, son 15 saniye!</span></div>
 <div class="timer-hud" id="timerHud"><div class="timer-row"><span>KALAN SÜRE</span><strong id="compactLetter"></strong><span id="compactDot" aria-hidden="true">·</span><strong id="timer">120 sn</strong></div><div class="timer-track"><div id="timerFill" class="timer-fill"></div></div></div><div id="livePlayerProgress" class="live-progress hidden" aria-live="polite"></div><div id="status" class="status">Cevaplarını seçilen harfle doldur.</div><div id="answers" class="answers"></div><button id="finishBtn" class="game-submit-btn" onclick="finishRound()">Cevapları Gönder →</button><div class="scorebar"><div class="score"><span>Toplam Puan</span><b id="myScore">0</b></div><div class="score"><span id="leaderLabel">Lider</span><span id="leaderName">—</span><b id="enemyScore">0</b></div><div class="score"><span>Bu Tur</span><b id="roundScore">0</b></div></div></div><div id="resultDock"></div></section>
 </main>
 <div id="gameMenu" class="menu-overlay" onclick="if(event.target===this)closeGameMenu()"><div class="menu-box"><h2>Oyun Menüsü</h2><p>Oyundan çıkabilir, ana menüye dönebilir veya oyuna devam edebilirsin.</p><button class="btn cancel-btn" onclick="closeGameMenu()">Oyuna Devam Et</button><button class="btn secondary" onclick="returnToMainMenu()">Ana Menüye Dön</button><button class="btn danger-btn" onclick="leaveGame()">Odadan Çık</button></div></div><div id="toast" class="toast"></div>
@@ -521,7 +536,7 @@ function persistHostSession(){
    savedAt:Date.now(),roomId,me,letterNow,cats:[...cats],round,totalRounds,seconds,roundDeadline,gameFinished,myScore,myAvatar,
    bots:bots.map((b,i)=>({name:b.name||('Bot '+(i+1)),score:Number(b.score)||0,answers:Array.isArray(b.answers)?b.answers:[],avatar:Number(b.avatar)||0})),
    onlinePlayers:players,netAnswers,netVotes,submittedPlayers,votingDone,netScores,lastVotingResult,
-   roundState:roundState?{phase:roundState.phase}:null,votingOpenedRound,settings:currentGameSettings()
+   roundState:roundState?{phase:roundState.phase,awaitingHostReveal:!!roundState.awaitingHostReveal}:null,votingOpenedRound,settings:currentGameSettings()
   }));
  }catch(e){}
 }
@@ -532,7 +547,7 @@ function persistGuestSession(){
  try{
   sessionStorage.setItem(GUEST_SESSION_KEY,JSON.stringify({
    savedAt:Date.now(),roomId,me,myAvatar,letterNow,cats:[...cats],round,totalRounds,roundDeadline,gameFinished:!!gameFinished,
-   bots:botRoster(),netAnswers,netVotes,submittedPlayers,votingDone,netScores,myScore,lastVotingResult,seconds,roundState:roundState?{phase:roundState.phase}:null,
+   bots:botRoster(),netAnswers,netVotes,submittedPlayers,votingDone,netScores,myScore,lastVotingResult,seconds,roundState:roundState?{phase:roundState.phase,awaitingHostReveal:!!roundState.awaitingHostReveal}:null,
    settings:currentGameSettings()
   }));
  }catch(e){}
@@ -554,6 +569,8 @@ function restoreGuestSession(){
  const phase=roundState?.phase||'lobby';
  if(gameFinished){
   showFinalResults(false);
+ }else if(phase==='round'&&!roundDeadline&&data.roundState?.awaitingHostReveal&&letterNow){
+  setActiveScreen('game');newRound(letterNow,false,true);
  }else if(phase==='round'){
   const dur=Number(data.settings?.duration)||selectedDuration();
   const elapsed=Math.max(0,Math.floor((Date.now()-Number(data.savedAt||Date.now()))/1000));
@@ -609,7 +626,9 @@ function restoreHostPhase(data){
  }
  setActiveScreen('game');$('startBtn').classList.add('hidden');$('botBtn').classList.add('hidden');$('myScore').textContent=myScore;renderLeaderScore();
  if(gameFinished){showFinalResults(false);return}
- if(phase==='round'){
+ if(phase==='round'&&!roundDeadline&&letterNow){
+  newRound(letterNow,true);
+ }else if(phase==='round'){
   const elapsed=Math.max(0,Math.floor((Date.now()-Number(data.savedAt||Date.now()))/1000));
   resumeActiveRound({duration:Number(data.settings?.duration)||selectedDuration(),seconds:roundDeadline?Math.max(0,Math.ceil((roundDeadline-Date.now())/1000)):Math.max(1,Number(data.seconds||1)-elapsed)});
  }else if(phase==='voting'){
@@ -891,7 +910,7 @@ function sendRoundState(conn,force=false,remote=null){
  const needsRound=Number(remote?.round)!==round||!['round','waiting-players'].includes(remote?.phase);
  if((phase==='round'||phase==='waiting-players')&&roundDeadline){
    if(force||needsRound||remote?.submitted!==!!submittedPlayers[name]){
-     conn.send({type:'roundSync',round,letter:letterNow,cats:[...cats],duration:selectedDuration(),remaining:Math.max(0,Math.ceil((roundDeadline-Date.now())/1000)),answers:netAnswers,submitted:submittedPlayers,...playerSnapshot()});
+     conn.send({type:'roundSync',round,letter:letterNow,cats:[...cats],duration:selectedDuration(),remaining:Math.max(0,Math.ceil((roundDeadline-Date.now())/1000)),remainingMs:Math.max(0,roundDeadline-Date.now()),answers:netAnswers,submitted:submittedPlayers,...playerSnapshot()});
    }
  }else if(phase==='voting'&&(force||Number(remote?.round)!==round||remote?.phase!=='voting')){
    conn.send({type:'answersReady',round,letter:letterNow,cats:[...cats],answers:netAnswers,submitted:submittedPlayers,votingDone,votes:netVotes,...playerSnapshot()});
@@ -989,7 +1008,7 @@ function bindConnection(conn){
      return;
    }
    if(data.type==='ping'){
-     if(conn.open)try{conn.send({type:'pong',round,phase:roundState?.phase||'lobby',submitted:!!submittedPlayers[me]})}catch(e){}
+     if(conn.open)try{conn.send({type:'pong',round,phase:roundState?.awaitingHostReveal?'wheel':(roundState?.phase||'lobby'),submitted:!!submittedPlayers[me]})}catch(e){}
      return;
    }
    if(data.type==='pong'){if(isHost)sendRoundState(conn,false,data);return;}
@@ -1060,7 +1079,7 @@ function bindConnection(conn){
        // reconnecting during round 2 could remain on the previous screen.
        if(roundState?.phase==='round'||roundState?.phase==='waiting-players'){
          if(roundDeadline)sendRoundState(conn,true);
-         else if(letterNow)conn.send({type:'roundStart',round,letter:letterNow,...currentGameSettings(),cats:[...cats]});
+         else if(letterNow)conn.send({type:'roundStart',round,letter:letterNow,hostTimed:true,...currentGameSettings(),cats:[...cats]});
        }else if(gameFinished){
          conn.send({type:'gameFinished',round,scores:netScores});
        }else if(roundState?.phase==='results'&&lastVotingResult){
@@ -1209,23 +1228,26 @@ function bindConnection(conn){
    }else if(data.type==='roundSync'&&!isHost){
      const target=Number(data.round)||1;
      if(target<round||!data.letter)return;
-     const alreadyWriting=target===round&&roundState?.phase==='round'&&letterNow===data.letter&&!$('game').classList.contains('hidden');
+     const stillSelecting=target===round&&roundState?.phase==='round'&&letterNow===data.letter&&$('answers').classList.contains('hidden-answers');
+     const alreadyWriting=target===round&&roundState?.phase==='round'&&letterNow===data.letter&&!$('game').classList.contains('hidden')&&!stillSelecting;
      const alreadySubmitted=target===round&&roundState?.phase==='waiting-players'&&submittedPlayers[me]===true;
      if(target===round&&['voting','results'].includes(roundState?.phase))return;
-     const remaining=Math.max(0,Number(data.remaining)||0);
+     const remainingMs=roundSyncRemainingMs(data);const remaining=Math.ceil(remainingMs/1000);
      round=target;letterNow=data.letter;if(Array.isArray(data.cats)&&data.cats.length)cats=[...data.cats];
      if(data.players)applyPlayerSnapshot(data.players,data.avatars,data.bots);
      netAnswers={...(data.answers||{})};submittedPlayers={...(data.submitted||{})};
      if(submittedPlayers[me]===true){
        if(!alreadySubmitted){
-         resumeActiveRound({duration:data.duration,seconds:remaining});
+         resumeActiveRound({duration:data.duration,seconds:remaining,remainingMs});
          (netAnswers[me]||[]).forEach(a=>{for(const i of $('answers').querySelectorAll('input'))if(i.dataset.cat===a.cat){i.value=a.val||'';i.disabled=true}});
          clearInterval(timerId);roundState.phase='waiting-players';$('finishBtn').disabled=true;markSubmittedButton('✓ Cevabın kaydedildi',true);updateSubmissionStatus();
        }
+     }else if(stillSelecting){
+       revealRound(roundToken,remainingMs);
      }else if(!alreadyWriting){
-       resumeActiveRound({duration:data.duration,seconds:remaining});
+       resumeActiveRound({duration:data.duration,seconds:remaining,remainingMs});
      }else{
-       roundDeadline=Date.now()+remaining*1000;seconds=remaining;$('timer').textContent=seconds+' sn';updateTimerHud();
+       const due=Date.now()+remainingMs;roundDeadline=roundDeadline?Math.min(roundDeadline,due):due;seconds=Math.max(0,Math.ceil((roundDeadline-Date.now())/1000));$('timer').textContent=seconds+' sn';updateTimerHud();
        if(seconds<=0)finishRound();
      }
      persistGuestSession();
@@ -1272,7 +1294,7 @@ function bindConnection(conn){
      setActiveScreen('game');
      const overlay=$('roundTransition');
      if(overlay){overlay.classList.remove('show','ready');overlay.setAttribute('aria-hidden','true');}
-     newRound(letterNow,false);
+     newRound(letterNow,false,data.hostTimed===true);
      persistGuestSession();
    }else if(data.type==='gameFinished'&&!isHost){
 
@@ -1550,7 +1572,7 @@ function resumeActiveRound(data){
  cancelRoundTransition();clearResultDock();
  stopWheelSpin();
  setActiveScreen('game');
- $('game').classList.remove('voting-phase','results-phase','final-phase');
+ $('game').classList.remove('voting-phase','results-phase','final-phase','wheel-selection');
  $('game').classList.add('round-phase');
  updateReactionBar();
  clearInterval(timerId);
@@ -1559,7 +1581,7 @@ function resumeActiveRound(data){
  votingOpenedRound=0;
  const token=roundToken;
  const duration=Math.max(1,Number(data.duration)||selectedDuration());
- seconds=Number.isFinite(Number(data.seconds))?Math.max(0,Number(data.seconds)):duration;roundDeadline=Date.now()+seconds*1000;
+ seconds=Number.isFinite(Number(data.seconds))?Math.max(0,Number(data.seconds)):duration;roundDeadline=Date.now()+(Number.isFinite(data.remainingMs)?Math.max(0,data.remainingMs):seconds*1000);
  $('roundNo').textContent=round+'. Tur';
  $('letter').textContent=letterNow;
  $('wheel').classList.remove('spinning');
@@ -1592,12 +1614,12 @@ function resumeActiveRound(data){
    if(seconds<=0)finishRound();
  },1000);
 }
-function newRound(forcedLetter=null,announce=true){
+function newRound(forcedLetter=null,announce=true,hostTimed=false){
  cancelRoundTransition();clearResultDock();
  renderLeaderScore();
  if(!cats.length){toast('Kategori seçilmedi.',true);return}
  clearAnswerDraft();
- clearInterval(timerId);roundDeadline=0;roundToken++;const token=roundToken;roundState={token,phase:'round'};netAnswers={};netVotes={};votingOpenedRound=0;votingFinalizedRound=0;submittedPlayers={};votingDone={};localVotes={};remoteVotes={};const gameEl=$("game");if(gameEl){gameEl.classList.add('round-phase');gameEl.classList.remove('voting-phase','results-phase','final-phase');}const answersEl=$("answers");if(answersEl){answersEl.classList.add('round-mode');answersEl.classList.remove('voting-mode','results-mode');}
+ clearInterval(timerId);roundDeadline=0;roundToken++;const token=roundToken;roundState={token,phase:'round',awaitingHostReveal:!isHost&&hostTimed};netAnswers={};netVotes={};votingOpenedRound=0;votingFinalizedRound=0;submittedPlayers={};votingDone={};localVotes={};remoteVotes={};const gameEl=$("game");if(gameEl){gameEl.classList.add('round-phase','wheel-selection');gameEl.classList.remove('voting-phase','results-phase','final-phase','compact-round');}const answersEl=$("answers");if(answersEl){answersEl.classList.add('round-mode');answersEl.classList.remove('voting-mode','results-mode');}
  const pool=selectedLetters.length?selectedLetters:letters;
  let availableLetters=pool.filter(x=>!usedLetters.includes(x));
  if(!availableLetters.length){usedLetters=[];availableLetters=[...pool];}
@@ -1617,7 +1639,7 @@ function newRound(forcedLetter=null,announce=true){
    });
  }
  $('letter').textContent='?';$('roundNo').textContent=round+'. Tur';$('roundNo').classList.remove('round-start');void $('roundNo').offsetWidth;$('roundNo').classList.add('round-start');
- if(isHost&&announce){const s=currentGameSettings();broadcast({type:'roundStart',round,letter:letterNow,duration:s.duration,wheel:s.wheel,totalRounds:s.totalRounds,cats:[...cats],letters:[...selectedLetters]});}
+ if(isHost&&announce){const s=currentGameSettings();broadcast({type:'roundStart',round,letter:letterNow,hostTimed:true,duration:s.duration,wheel:s.wheel,totalRounds:s.totalRounds,cats:[...cats],letters:[...selectedLetters]});}
  $('answers').innerHTML=cats.map((c,idx)=>{
    const isLast=idx===cats.length-1;
    return '<div class="answer"><label>'+esc(c)+'</label><input maxlength="30" data-cat="'+esc(c)+'" placeholder="'+esc(c)+'..." autocomplete="off" autocorrect="off" autocapitalize="words" spellcheck="false" enterkeyhint="'+(isLast?'send':'next')+'"></div>';
@@ -1628,6 +1650,7 @@ function newRound(forcedLetter=null,announce=true){
  // including rounds reached after a reconnect on a guest device.
  $('finishBtn').style.display='';$('finishBtn').classList.remove('hidden');$('finishBtn').textContent='Cevapları Gönder';$('finishBtn').disabled=true;$('finishBtn').onclick=finishRound;
  $('wheelLabel').textContent='Harf seçiliyor...';
+ if(isHost)persistHostSession();else persistGuestSession();
  resetGamePhaseScroll();
  stopWheelSpin();
  if($('wheelSelect')?.value==='off'){revealRound(token);return}
@@ -1797,13 +1820,26 @@ function renderLiveProgress(){
  box.innerHTML=allPills.join('');
  box.classList.remove('hidden');
 }
-function revealRound(token){
+function roundSyncRemainingMs(data){
+ return Number.isFinite(data.remainingMs)?Math.max(0,data.remainingMs):Math.max(0,Number(data.remaining)||0)*1000;
+}
+function revealRound(token,hostRemainingMs=null){
+ if(!isHost&&roundState?.awaitingHostReveal&&!Number.isFinite(hostRemainingMs))return;
  if(token!==roundToken||roundState?.phase!=='round'||!$('answers').classList.contains('hidden-answers'))return;const rushEl=$('rushBanner');if(rushEl){rushEl.classList.add('hidden');rushEl.classList.remove('show');}stopWheelSpin();const w=$('wheel');if(w){w.classList.remove('reveal-pop');void w.offsetWidth;w.classList.add('reveal-pop');}const letEl=$('letter');if(letEl){letEl.classList.remove('reveal-pop');void letEl.offsetWidth;letEl.classList.add('reveal-pop');letEl.textContent=letterNow;}$('wheelLabel').textContent='Seçilen harf';$('answers').classList.remove('hidden-answers');bindAnswerArena();playUiSound('harf');$('status').textContent='Cevaplarını '+letterNow+' harfiyle doldur.';resetGamePhaseScroll();if(!mobileGameScroller())setTimeout(()=>{const fi=$('answers')?.querySelector('input');if(token===roundToken&&roundState?.phase==='round'&&fi&&!$('answers').contains(document.activeElement)){try{fi.focus({preventScroll:true})}catch(e){fi.focus()}}},120);
  const burst=$('wheelBurst');if(burst){burst.textContent='HARF: '+letterNow;burst.classList.remove('show');void burst.offsetWidth;burst.classList.add('show');}
- seconds=selectedDuration();roundDeadline=Date.now()+seconds*1000;$('timer').textContent=seconds+' sn';$('timer').classList.remove('danger','critical');updateTimerHud();
+ const remainingMs=Number.isFinite(hostRemainingMs)?Math.max(0,hostRemainingMs):selectedDuration()*1000;
+ roundState.awaitingHostReveal=false;
+ seconds=Math.ceil(remainingMs/1000);roundDeadline=Date.now()+remainingMs;
+ $('game').classList.remove('wheel-selection');
+ if(isHost){
+   persistHostSession();
+   connections.forEach(conn=>sendRoundState(conn,true));
+ }else persistGuestSession();
+ $('timer').textContent=seconds+' sn';$('timer').classList.remove('danger','critical');updateTimerHud();
  // Always make the submission button visible again after wheel/reconnect.
  $('finishBtn').style.display='';$('finishBtn').classList.remove('hidden');$('finishBtn').textContent='Cevapları Gönder';$('finishBtn').disabled=false;$('finishBtn').onclick=finishRound;
  renderLiveProgress();
+ if(seconds<=0){finishRound();return;}
  timerId=setInterval(()=>{seconds=Math.max(0,Math.ceil((roundDeadline-Date.now())/1000));$('timer').textContent=seconds+' sn';if(seconds<=10)$('timer').classList.add('danger');if(seconds<=3)$('timer').classList.add('critical');if(seconds>0&&seconds<=10)playUiSound('saat');updateTimerHud();if(seconds<=0)finishRound()},1000);
 }
 function pickForLetter(cat){const bank={İsim:{A:'Ahmet',B:'Burak',M:'Mert',S:'Selin'},Şehir:{A:'Ankara',B:'Bursa',T:'Trabzon',İ:'İzmir'},Hayvan:{A:'At',K:'Kedi',M:'Maymun',T:'Tavşan'},Bitki:{A:'Armut',L:'Lale',N:'Nane',Ç:'Çam'},Eşya:{M:'Masa',K:'Kalem',S:'Saat',T:'Telefon'},Ülke:{A:'Almanya',İ:'İtalya',J:'Japonya',T:'Türkiye'}};return bank[cat]?.[letterNow]||letterNow+' örnek'}
@@ -2534,7 +2570,7 @@ function resetRoundVisuals(){
  if($('game').contains(document.activeElement))document.activeElement.blur();
  scrollGameTop();cancelRoundTransition();clearResultDock();
  clearInterval(timerId);stopWheelSpin();
- const gamePhaseEl=$('game');if(gamePhaseEl){gamePhaseEl.classList.remove('final-phase','results-phase','voting-phase','round-phase','compact-round');gamePhaseEl.classList.add('preparing-phase')}
+ const gamePhaseEl=$('game');if(gamePhaseEl){gamePhaseEl.classList.remove('final-phase','results-phase','voting-phase','round-phase','compact-round','wheel-selection');gamePhaseEl.classList.add('preparing-phase')}
  const progEl=$('livePlayerProgress');if(progEl)progEl.classList.add('hidden');
  const wheel=$('wheel');
  if(wheel){wheel.classList.remove('spinning','reveal-pop');wheel.style.transform='';}
@@ -2717,7 +2753,7 @@ const reactionPaths = new Map([
  ['😂','M3 12C2 0 22-1 21 12M5 18Q12 26 19 18M6 10L9 8L10 10M14 10L16 8L18 10M7 13Q12 14 17 13Q12 23 7 13ZM4 12Q-1 17 5 16ZM20 12Q25 17 19 16Z'],
  ['💀','M8 21L7 17C-2 15 1 2 12 2S25 15 17 17L16 21ZM7 10a2 2 0 1 0 4 0a2 2 0 1 0-4 0M14 10a2 2 0 1 0 4 0a2 2 0 1 0-4 0M11 16l1-2 1 2M10 19v2M14 19v2'],
  ['👑','M2 6L8 11L12 3L16 11L22 6L19 19Q12 20 5 19ZM5 16L19 15'],
- ['🤡','M5 8Q12-2 19 8C28 5 21 18 19 15Q12 27 5 15C-1 18 0 5 5 8ZM8 9l1-1M15 8l1 1M10 12a2 2 0 1 0 4 0a2 2 0 1 0-4 0M8 15Q12 20 16 15'],
+ ['🤡','M5 8Q3 3 6 3Q8 0 12 3Q16 0 18 3Q21 3 19 8M5 8Q1 6 1 11Q1 15 5 15M19 8Q23 6 23 11Q23 15 19 15M5 8Q12 4 19 8V15Q19 22 12 22Q5 22 5 15ZM8 10v1M16 10v1M10 13a2 2 0 1 0 4 0a2 2 0 1 0-4 0M8 16Q12 21 16 16ZM5 5l-2-2M19 5l2-2'],
  ['🎯','M13 3C0 1-2 21 11 21Q23 21 20 11M12 7C5 6 4 17 11 17Q17 17 16 12M11 12L21 2M16 7V4L19 2V5H22L19 8Z'],
  ['💬','M6 17Q-4 5 11 3C24 1 26 19 11 18L5 22ZM7 10h1m4 0h1m4 0h1'],
  ['🤥','M19 10C19-1 1 0 2 12Q4 26 18 17M7 9h1M14 9h1M11 12L23 13L11 15M8 18l4-1'],

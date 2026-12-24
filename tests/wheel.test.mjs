@@ -43,3 +43,27 @@ test('Fallback reveals if animation frames are paused and wheel-off bypass remai
  const h=harness(false);h.timeout();assert.equal(h.reveals(),1);h.advance(4600);assert.equal(h.reveals(),1);
  assert.match(html,/if\(\$\('wheelSelect'\)\?\.value==='off'\)\{revealRound\(token\);return\}/);
 });
+
+test('Host-timed guests wait for the authoritative reveal instead of starting locally',()=>{
+ const start=html.indexOf('function roundSyncRemainingMs');
+ const end=html.indexOf('function pickForLetter',start);
+ const ctx=vm.createContext({isHost:false,roundState:{phase:'round',awaitingHostReveal:true},roundToken:1,roundDeadline:0,Number,$(){throw Error('premature UI reveal')}});
+ vm.runInContext(html.slice(start,end),ctx);
+ ctx.revealRound(1);
+ assert.equal(ctx.roundDeadline,0);
+ assert.equal(ctx.roundState.awaitingHostReveal,true);
+ assert.equal(ctx.roundSyncRemainingMs({remainingMs:119800,remaining:120}),119800);
+ assert.equal(ctx.roundSyncRemainingMs({remaining:17}),17000);
+ assert.equal(ctx.roundSyncRemainingMs({remainingMs:0,remaining:17}),0);
+ assert.match(html,/connections\.forEach\(conn=>sendRoundState\(conn,true\)\)/);
+ assert.match(html,/hostTimed:true/);
+});
+test('The focused wheel hides gameplay controls and sound icons use navy SVG',()=>{
+ assert.match(html,/#game\.wheel-selection\.round-phase :is\(#timerHud,#finishBtn,\.scorebar,#reactionBar,#livePlayerProgress,#answers,#status,#rushBanner\)\{display:none!important\}/);
+ assert.match(html,/\.sound-ink/);
+ assert.match(html,/triggerReaction\('🤡'\)/);
+ assert.match(html,/background:#e3e5e9/);
+ const sound=readFileSync(new URL('../isim-sehir/public/isim-sehir-sesler.js',import.meta.url),'utf8');
+ assert.match(sound,/button\.innerHTML = '<svg class="sound-ink"/);
+ assert.doesNotMatch(sound,/🔊|🔇/);
+});
