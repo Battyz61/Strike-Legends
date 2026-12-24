@@ -7,10 +7,10 @@ const assert=require('node:assert/strict');
 const BASE='https://isim-sehir-preview.batuhantysz.workers.dev/';
 async function expectPreview(){
  for(let i=0;i<36;i++){
-  const res=await fetch(BASE+'?quality=round-avatars-v1');
+  const res=await fetch(BASE+'?quality=round-dock-v1');
   if(res.ok){
    const html=await res.text();
-   if(!html.includes('roundPlayerAvatars')||!html.includes('data-round-player')){await new Promise(resolve=>setTimeout(resolve,5000));continue;}
+   if(!html.includes('function mountRoundDock()')||!html.includes('roundPlayerAvatars')){await new Promise(resolve=>setTimeout(resolve,5000));continue;}
    const css=html.match(/href="(\/assets\/index-[^"]+\.css)"/)?.[1];
    if(css){
     const asset=await fetch(new URL(css,BASE));
@@ -37,8 +37,8 @@ async function expectPreview(){
    const p=await ctx.newPage();
    p.setDefaultTimeout(30000);
    p.on('pageerror',e=>errors.push(name+': '+e.message));
-   await p.goto(BASE+'?quality=round-avatars-v1',{waitUntil:'domcontentloaded'});
-   await p.waitForSelector('#roundPlayerAvatars',{state:'attached'});
+   await p.goto(BASE+'?quality=round-dock-v1',{waitUntil:'domcontentloaded'});
+   await p.waitForSelector('#roundDock',{state:'attached'});
    pages.push(p);
   }
   const [host,...guests]=pages;
@@ -163,9 +163,15 @@ async function expectPreview(){
   // Simulate the available visual area when a soft keyboard opens.
   const short=guests[1];await short.setViewportSize({width:390,height:435});
   const first=short.locator('#answers input:visible').first();await first.focus();
-  await short.waitForFunction(()=>{const t=document.querySelector('#timerHud').getBoundingClientRect();return t.bottom<=innerHeight&&t.top>=-1;});
+  await short.waitForFunction(()=>{const t=document.querySelector('#timerHud').getBoundingClientRect();return t.bottom<=innerHeight&&t.top>=-1&&document.querySelector('#timerHud').parentElement.id==='roundDock';});
+  const dockMeasure=()=>short.evaluate(()=>{const t=document.querySelector('#timerHud').getBoundingClientRect(),s=document.querySelector('#game .game-shell').getBoundingClientRect(),f=document.activeElement.getBoundingClientRect();return {top:t.top,bottom:t.bottom,shell:s.top,fieldTop:f.top,fieldBottom:f.bottom,screen:innerHeight,scroll:document.querySelector('#game .game-shell').scrollTop}});
+  const firstState=await dockMeasure();assert.ok(firstState.bottom<=firstState.shell+1,'timer outside scrolling list');
+  await short.locator('#answers input:visible').last().focus();
+  await short.waitForFunction(()=>{const f=document.activeElement.getBoundingClientRect(),s=document.querySelector('#game .game-shell').getBoundingClientRect();return f.top>=s.top-1&&f.bottom<=s.bottom+1;});
+  const lastState=await dockMeasure();assert.ok(Math.abs(firstState.top-lastState.top)<=2&&Math.abs(firstState.bottom-lastState.bottom)<=2,'timer stays fixed when focusing another field');
   await checkLayout(short,'short viewport');
   await short.setViewportSize({width:390,height:844});
+  console.log('PASS round dock fixed across focus and short viewport');
   await host.click('#finishBtn');
   // The normal-motion button has a 120ms background transition. Measure
   // after the actual disabled visual state settles, not its first frame.
@@ -181,6 +187,7 @@ async function expectPreview(){
   await Promise.all(guests.map(p=>p.click('#finishBtn')));
   await Promise.all(pages.map(p=>p.waitForSelector('.vote-player:visible')));
   for(const p of pages){
+   assert.equal(await p.locator('.game-shell > #timerHud').count(),1,'round dock restored for voting');
    await checkLayout(p,'voting');
    const selectors=await p.evaluate(()=>[...document.querySelectorAll('.vote-player:not(.empty-answer)')].map(row=>({answer:row.dataset.answer,buttons:[...row.querySelectorAll('.vote-circle')].map(b=>({w:b.getBoundingClientRect().width,h:b.getBoundingClientRect().height,pressed:b.getAttribute('aria-pressed')}))})));
    assert.ok(selectors.some(x=>x.answer==='Bot 2'));assert.ok(!selectors.some(x=>x.answer==='Bot 1'));
@@ -272,12 +279,62 @@ async function expectPreview(){
   for(const p of pages)assert.equal(await p.locator('#roundPlayerAvatars [data-submitted=true]:not([data-round-player^="Bot "])').count(),0,'human ticks reset on next round');
   const soloCtx=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,reducedMotion:'reduce'});
   const solo=await soloCtx.newPage();solo.on('pageerror',e=>errors.push('Solo: '+e.message));
-  await solo.goto(BASE+'?quality=round-avatars-v1',{waitUntil:'domcontentloaded'});await solo.fill('#notebook-host','Solo Test');
+  await solo.goto(BASE+'?quality=round-dock-v1',{waitUntil:'domcontentloaded'});await solo.fill('#notebook-host','Solo Test');
   await solo.locator('.notebook-settings select').nth(1).selectOption('off');
   await solo.getByRole('button',{name:'Oda Oluştur',exact:true}).click();
   await solo.waitForSelector('#room-pages:not([inert]) #room:visible');await solo.click('#startBtn');await solo.waitForSelector('#answers input:visible');
   assert.equal(await solo.locator('#roundPlayerAvatars').isVisible(),false);assert.equal(await solo.locator('#livePlayerProgress').isVisible(),false);
   await soloCtx.close();console.log('PASS solo has no player status row');
+  // Exact screenshot scenario: nine bots + human, six inputs, visual
+  // viewport pans while the keyboard opens. Exercise real focus and scroll
+  // in addition to changing the viewport dimensions.
+  const fullCtx=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,reducedMotion:'reduce'});
+  await fullCtx.addInitScript(()=>{
+   const v=window.visualViewport;
+   if(!v)return;
+   let fake=null;
+   const nativeHeight=Object.getOwnPropertyDescriptor(VisualViewport.prototype,'height').get;
+   const nativeTop=Object.getOwnPropertyDescriptor(VisualViewport.prototype,'offsetTop').get;
+   Object.defineProperty(v,'height',{get(){return fake?.height??nativeHeight.call(v)}});
+   Object.defineProperty(v,'offsetTop',{get(){return fake?.top??nativeTop.call(v)}});
+   window.testKeyboardPan=(height,top)=>{fake=height?{height,top}:null;v.dispatchEvent(new Event('resize'));v.dispatchEvent(new Event('scroll'))};
+  });
+  const full=await fullCtx.newPage();full.on('pageerror',e=>errors.push('Crowded: '+e.message));
+  await full.goto(BASE+'?quality=round-dock-v1',{waitUntil:'domcontentloaded'});
+  await full.waitForSelector('#roundDock',{state:'attached'});await full.fill('#notebook-host','Telefon Test');
+  await full.locator('.notebook-settings select').nth(1).selectOption('off');
+  await full.locator('.notebook-settings select').nth(2).selectOption('10');
+  await full.getByRole('button',{name:'Oda Oluştur',exact:true}).click();await full.waitForSelector('#room-pages:not([inert]) #room:visible');
+  for(let i=1;i<=9;i++){await full.click('#botBtn');await full.waitForFunction(n=>bots.length===n,i)}
+  await full.click('#startBtn');await full.waitForSelector('#answers input:visible');await full.waitForFunction(()=>!document.querySelector('#game').classList.contains('phase-scroll-reset'));
+  assert.equal(await full.locator('#roundPlayerAvatars .round-player-avatar').count(),9);
+  const bounds=()=>full.evaluate(()=>{const t=document.querySelector('#timerHud').getBoundingClientRect(),sc=document.querySelector('#game .game-shell'),s=sc.getBoundingClientRect(),a=document.activeElement.getBoundingClientRect(),g=document.querySelector('#game').getBoundingClientRect();return {timerTop:t.top,timerBottom:t.bottom,scrollTop:sc.scrollTop,listTop:s.top,listBottom:s.bottom,first:a.top,last:a.bottom,gameTop:g.top,gameBottom:g.bottom,headerHidden:getComputedStyle(document.querySelector('#roundDock .game-header')).display==='none',rootScroll:scrollY,avatarCount:document.querySelectorAll('#roundPlayerAvatars .round-player-avatar').length}});
+  const fields=full.locator('#answers input:visible');
+  assert.ok(await fields.count()>=6);
+  for(const [width,height,top] of [[390,412,170],[320,345,205],[430,450,135]]){
+   await full.setViewportSize({width,height:844});
+   await fields.first().focus();
+   await full.evaluate(([h,t])=>window.testKeyboardPan(h,t),[height,top]);
+   await full.waitForFunction(([h,t])=>{const g=document.querySelector('#game').getBoundingClientRect();return Math.abs(g.top-t)<=2&&Math.abs(g.height-h)<=2&&document.querySelector('#game').classList.contains('round-keyboard')},[height,top]);
+   await full.waitForFunction(()=>{const a=document.activeElement.getBoundingClientRect(),s=document.querySelector('#game .game-shell').getBoundingClientRect();return a.top>=s.top-1&&a.bottom<=s.bottom+1});
+   const a=await bounds();assert.ok(a.headerHidden&&a.avatarCount===9&&a.timerBottom<=a.listTop+1&&a.gameTop>=top-1&&a.gameBottom<=top+height+2,JSON.stringify(a));
+   for(let i=1;i<await fields.count();i++){
+    await fields.nth(i).focus();
+    await full.waitForFunction(()=>{const a=document.activeElement.getBoundingClientRect(),s=document.querySelector('#game .game-shell').getBoundingClientRect();return a.top>=s.top-1&&a.bottom<=s.bottom+1});
+    const b=await bounds();assert.ok(Math.abs(b.timerTop-a.timerTop)<=2&&Math.abs(b.timerBottom-a.timerBottom)<=2&&b.first>=b.listTop-1&&b.last<=b.listBottom+1,JSON.stringify(b));
+   }
+   const bottom=await bounds();assert.ok(bottom.scrollTop>0,'answer list actually scrolled');
+   await full.mouse.move(width/2,Math.min(bottom.listBottom-10,bottom.listTop+45));await full.mouse.wheel(0,-1100);
+   await full.waitForFunction(()=>document.querySelector('#game .game-shell').scrollTop<3);
+   const scrolled=await bounds();assert.ok(Math.abs(scrolled.timerTop-a.timerTop)<=2&&Math.abs(scrolled.timerBottom-a.timerBottom)<=2,'timer fixed during direct list scrolling');
+   await full.evaluate(()=>{document.activeElement.blur();window.testKeyboardPan(0,0)});
+   await full.waitForFunction(()=>!document.querySelector('#game').classList.contains('round-keyboard')&&document.querySelector('#game').getBoundingClientRect().top<=1);
+   await checkLayout(full,'10-player keyboard closed');
+  }
+  await full.setViewportSize({width:1024,height:768});await full.waitForSelector('.game-shell > #timerHud:visible');
+  await full.setViewportSize({width:390,height:844});await full.waitForSelector('#roundDock > #timerHud:visible');
+  await fullCtx.close();console.log('PASS 10-player mobile, nine avatars, three keyboard pan sizes, all inputs accessible, fixed timer under scroll, keyboard dismissal and orientation');
+
   assert.deepEqual(errors,[]);
   console.log('PASS 8-player mixed results, scroll, synchronized score, next round and no page errors',scores);
  }finally{await browser.close()}

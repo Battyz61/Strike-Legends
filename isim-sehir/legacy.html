@@ -25,6 +25,7 @@ button,input,select,textarea{font:inherit;color:inherit;min-width:0}button{curso
 
 /* Notebook turn and lobby usability */
 #compactLetter,#compactDot{display:none}
+#roundDock:empty{display:none}
 #game.round-phase.compact-round :is(#wheelArea,#wheelLabel){display:none!important}
 #game.round-phase.compact-round #timerHud{position:sticky;top:calc(env(safe-area-inset-top,0px) + var(--visual-top,0px) + 4px);z-index:35;display:flex;align-items:center;gap:12px;padding:8px 12px;align-self:start;box-shadow:2px 2px 0 var(--ink)}
 #game.round-phase.compact-round .timer-row{justify-content:flex-start;gap:6px;flex:none;white-space:nowrap}
@@ -97,7 +98,16 @@ button,input,select,textarea{font:inherit;color:inherit;min-width:0}button{curso
  /* Match both edges of the visual viewport when Safari pans to an input. */
  #game:not(.hidden){position:fixed;top:var(--visual-top,0px);left:0;right:0;width:100%;max-width:528px;margin-inline:auto;display:flex!important;flex-direction:column;height:100vh;height:var(--game-viewport-height,100dvh);min-height:0;overflow:hidden}
  #game .game-shell{flex:1 1 auto;min-height:0;width:100%;margin:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior-y:contain;align-content:start;padding:calc(20px + env(safe-area-inset-top,0px)) 14px calc(28px + env(safe-area-inset-bottom,0px));overflow-anchor:none}
- #game.round-phase.compact-round #timerHud{top:calc(env(safe-area-inset-top,0px) + 4px)}
+ /* The header and timer occupy their own flex slot. The answer list cannot
+    scroll underneath them, including when Safari pans its visual viewport. */
+ #game #roundDock{flex:none;width:100%;min-width:0}
+ #game.round-phase.compact-round #roundDock:not(:empty){display:grid;gap:8px;padding:calc(12px + env(safe-area-inset-top,0px)) 14px 8px;align-content:start}
+ #game.round-phase.compact-round #roundDock #timerHud{position:static;inset:auto;z-index:auto;width:100%;min-width:0}
+ #game.round-phase.compact-round #roundDock:not(:empty)+.game-shell{padding-top:4px;scroll-padding-top:6px}
+ #game.round-phase.compact-round #roundDock:not(:empty)+.game-shell #answers.round-mode .answer input{scroll-margin-top:6px}
+ #game.round-phase.compact-round.round-keyboard #roundDock:not(:empty){padding-top:calc(4px + env(safe-area-inset-top,0px))}
+ #game.round-phase.compact-round.round-keyboard #roundDock .game-header{display:none}
+
  #game.round-phase.compact-round .game-shell{padding-bottom:calc(28px + env(safe-area-inset-bottom,0px))}
  #game #resultDock{flex:none}
  #game.results-phase:not(.final-phase) .result-actions{position:static;inset:auto;margin:0;width:100%;transform:none}
@@ -227,7 +237,7 @@ body:has(#game.wheel-selection.round-phase:not(.hidden)) #reactionContainer{disp
 <section class="room-surface setup"><div class="surface-heading"><div><span>ODA KURALLARI</span><h2>Maç ayarları</h2></div></div><div id="roomSettingsSummary" class="room-settings-summary"></div><button id="botBtn" class="secondary-room-btn" onclick="addBot()">＋ Bot ekle</button></section>
 <footer class="room-start"><div><strong id="roomStartTitle">Hazır mısınız?</strong><span id="roomStartDesc">Herkes katıldığında oyunu başlat.</span></div><button id="startBtn" class="room-start-btn" onclick="startGame()">Oyunu Başlat →</button></footer>
 </div></section>
-<section id="game" class="screen-game hidden"><div class="game-shell"><header class="game-header"><div class="game-brand"><span></span> İsim Şehir</div><div style="display:flex;align-items:center;gap:8px;"><button id="muteBtn" class="room-icon-btn mute-btn" type="button" data-sound-toggle aria-label="Sesi Aç/Kapat" title="Ses Aç/Kapat"><svg class="sound-ink" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#1C2F6B" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3zM15 9q3 3 0 6M18 6q6 6 0 12"/></svg></button><span id="roundNo" class="roundnum">1. Tur</span><button class="room-icon-btn" onclick="openGameMenu()">Menü</button></div></header><div id="roundTransition" class="round-transition" role="status" aria-live="polite" aria-hidden="true"><div class="round-transition-card"><div class="round-transition-kicker">YENİ TUR HAZIRLANIYOR</div><div id="roundTransitionTitle" class="round-transition-title">3. TUR</div><div id="roundTransitionSub" class="round-transition-sub">Harf hazırlanıyor...</div><div class="round-transition-progress"><span></span><span></span><span></span></div></div></div><div id="gameNetBanner" class="game-net-banner hidden"><span id="gameNetText">🟠 Bağlantı kesildi — yeniden bağlanılıyor...</span><button type="button" class="reconnect-btn" onclick="forceReconnect()">🔄 Yeniden Bağlan</button></div><div id="wheelArea" class="wheel-wrap"><div class="wheel-pointer"></div><div id="wheel" class="wheel"><div id="letter" class="wheel-center">?</div></div><div id="wheelBurst" class="wheel-burst">HARF HAZIR</div></div><div id="wheelLabel" class="wheel-label">Harf seçiliyor...</div><div id="rushBanner" class="rush-banner hidden"><span class="rush-icon">🛑</span><span class="rush-kicker">İSİM ŞEHİR DURDU!</span><span id="rushText" class="rush-sub">Rakip bitirdi, son 15 saniye!</span></div>
+<section id="game" class="screen-game hidden"><div id="roundDock"></div><div class="game-shell"><header class="game-header"><div class="game-brand"><span></span> İsim Şehir</div><div style="display:flex;align-items:center;gap:8px;"><button id="muteBtn" class="room-icon-btn mute-btn" type="button" data-sound-toggle aria-label="Sesi Aç/Kapat" title="Ses Aç/Kapat"><svg class="sound-ink" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#1C2F6B" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3zM15 9q3 3 0 6M18 6q6 6 0 12"/></svg></button><span id="roundNo" class="roundnum">1. Tur</span><button class="room-icon-btn" onclick="openGameMenu()">Menü</button></div></header><div id="roundTransition" class="round-transition" role="status" aria-live="polite" aria-hidden="true"><div class="round-transition-card"><div class="round-transition-kicker">YENİ TUR HAZIRLANIYOR</div><div id="roundTransitionTitle" class="round-transition-title">3. TUR</div><div id="roundTransitionSub" class="round-transition-sub">Harf hazırlanıyor...</div><div class="round-transition-progress"><span></span><span></span><span></span></div></div></div><div id="gameNetBanner" class="game-net-banner hidden"><span id="gameNetText">🟠 Bağlantı kesildi — yeniden bağlanılıyor...</span><button type="button" class="reconnect-btn" onclick="forceReconnect()">🔄 Yeniden Bağlan</button></div><div id="wheelArea" class="wheel-wrap"><div class="wheel-pointer"></div><div id="wheel" class="wheel"><div id="letter" class="wheel-center">?</div></div><div id="wheelBurst" class="wheel-burst">HARF HAZIR</div></div><div id="wheelLabel" class="wheel-label">Harf seçiliyor...</div><div id="rushBanner" class="rush-banner hidden"><span class="rush-icon">🛑</span><span class="rush-kicker">İSİM ŞEHİR DURDU!</span><span id="rushText" class="rush-sub">Rakip bitirdi, son 15 saniye!</span></div>
 <div class="timer-hud" id="timerHud"><div class="timer-row"><span>KALAN SÜRE</span><strong id="compactLetter"></strong><span id="compactDot" aria-hidden="true">·</span><strong id="timer">120 sn</strong></div><div class="timer-track"><div id="timerFill" class="timer-fill"></div></div><div id="roundPlayerAvatars" class="hidden" role="group" aria-label="Diğer oyuncuların cevap durumu" aria-live="polite"></div></div><div id="livePlayerProgress" class="live-progress hidden" aria-live="polite"></div><div id="status" class="status">Cevaplarını seçilen harfle doldur.</div><div id="answers" class="answers"></div><button id="finishBtn" class="game-submit-btn" onclick="finishRound()">Cevapları Gönder →</button><div class="scorebar"><div class="score"><span>Toplam Puan</span><b id="myScore">0</b></div><div class="score"><span id="leaderLabel">Lider</span><span id="leaderName">—</span><b id="enemyScore">0</b></div><div class="score"><span>Bu Tur</span><b id="roundScore">0</b></div></div></div><footer id="voteDock" aria-label="Oylama işlemleri"></footer><div id="resultDock"></div></section>
 </main>
 <div id="gameMenu" class="menu-overlay" onclick="if(event.target===this)closeGameMenu()"><div class="menu-box"><h2>Oyun Menüsü</h2><p>Oyundan çıkabilir, ana menüye dönebilir veya oyuna devam edebilirsin.</p><button class="btn cancel-btn" onclick="closeGameMenu()">Oyuna Devam Et</button><button class="btn secondary" onclick="returnToMainMenu()">Ana Menüye Dön</button><button class="btn danger-btn" onclick="leaveGame()">Odadan Çık</button></div></div><div id="toast" class="toast"></div>
@@ -296,6 +306,21 @@ function scrollGameTop(){
  root.scrollTop=0;
  document.body.scrollTop=0;
  window.scrollTo(0,0);
+}
+// Move the original nodes, without cloning or replacing game controls.
+function mountRoundDock(){
+ const game=$('game'),dock=$('roundDock'),shell=game?.querySelector('.game-shell');
+ const header=shell?.querySelector('.game-header'),hud=$('timerHud');
+ if(!dock||!shell||!hud)return;
+ if(header)dock.appendChild(header);
+ if(hud.parentElement!==dock)dock.appendChild(hud);
+}
+function clearRoundDock(){
+ const game=$('game'),dock=$('roundDock'),shell=game?.querySelector('.game-shell');
+ const header=dock?.querySelector('.game-header'),hud=$('timerHud');
+ if(!dock||!shell)return;
+ if(header)shell.insertBefore(header,$('roundTransition'));
+ if(hud?.parentElement===dock)shell.insertBefore(hud,$('livePlayerProgress'));
 }
 function mountVoteDock(){
  const dock=$('voteDock'),button=$('finishBtn');
@@ -2990,7 +3015,7 @@ function showRoundTransition(done){
    const {top,height}=viewportBox();
    const bottom=Math.min(top+height,bounds?.bottom??Infinity);
    const field=active.getBoundingClientRect(), strip=hud.getBoundingClientRect();
-   const upper=Math.max(top,strip.bottom)+8, lower=bottom-12;
+   const upper=Math.max(top,bounds?.top??top,strip.bottom)+8, lower=bottom-12;
    if(lower<=upper)return;
    const delta=field.bottom>lower?field.bottom-lower:field.top<upper?field.top-upper:0;
    if(Math.abs(delta)>1){if(scroller)scroller.scrollTop+=delta;else window.scrollBy({top:delta,behavior:'instant'});}
@@ -3001,13 +3026,17 @@ function showRoundTransition(done){
    if(keyboard)game.style.setProperty('--game-viewport-height',height+'px');
    else game.style.removeProperty('--game-viewport-height');
    game.style.setProperty('--visual-top',top+'px');
-   game.style.setProperty('--keyboard-inset',(mobileGameScroller()?0:inset)+'px');
+   const mobile=!!mobileGameScroller();
+   game.style.setProperty('--keyboard-inset',(mobile?0:inset)+'px');
+   const shortEditing=game.classList.contains('compact-round')&&document.activeElement?.matches('#answers input:enabled')&&height<=500;
+   game.classList.toggle('round-keyboard',!!(mobile&&(keyboard||shortEditing)));
  }
  function syncTurn(){
    const chosen=letter.textContent.trim();
    const compact=!game.classList.contains('hidden')&&game.classList.contains('round-phase')&&answers.classList.contains('round-mode')&&!answers.classList.contains('hidden-answers')&&chosen&&chosen!=='?';
    if(game.classList.contains('compact-round')!==!!compact)game.classList.toggle('compact-round',!!compact);
    document.getElementById('compactLetter').textContent=compact?chosen:'';
+   if(compact&&mobileGameScroller())mountRoundDock();else clearRoundDock();
    updateViewport();
  }
  const phaseObserver=new MutationObserver(syncTurn);
@@ -3064,7 +3093,7 @@ function showRoundTransition(done){
    updateViewport();
    if(previous!==game.style.getPropertyValue('--visual-top'))scheduleFocus();
  });
- window.addEventListener('resize',()=>{updateViewport();measureFooter();measureResultFooter();scheduleFocus();});
+ window.addEventListener('resize',()=>{syncTurn();measureFooter();measureResultFooter();scheduleFocus();});
  syncTurn();measureFooter();syncResultFooter();
 })();
 </script>
