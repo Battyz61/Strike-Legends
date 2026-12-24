@@ -33,6 +33,20 @@ button,input,select,textarea{font:inherit;color:inherit;min-width:0}button{curso
 #game.round-phase.compact-round #timer{font-size:21px}
 #game.round-phase.compact-round .timer-track{flex:1;min-width:0;height:6px;margin:0}
 #game.round-phase.compact-round .game-shell{padding-bottom:var(--keyboard-inset,0px)}
+/* Round-only compact opponent submission status. */
+#roundPlayerAvatars{display:flex;flex-wrap:wrap;align-items:center;gap:3px;max-width:100%;min-width:0}
+#roundPlayerAvatars.hidden{display:none!important}
+#game.round-phase.compact-round #timerHud{flex-wrap:wrap;gap:6px 10px}
+#game.round-phase.compact-round .timer-track{min-width:48px}
+#game.round-phase.compact-round #roundPlayerAvatars.many-players{flex:1 0 100%}
+.round-player-avatar{position:relative;display:block;flex:0 0 28px;width:28px;height:28px}
+.round-player-avatar .avatar-svg{width:28px;height:28px}
+.round-player-avatar .round-submitted-tick{position:absolute;right:-2px;top:-3px;width:13px;height:13px;display:grid;place-items:center;background:#23834d;border:1px solid white;border-radius:50%;color:white}
+.round-submitted-tick svg{width:9px;height:9px;display:block}
+#game.round-phase.compact-round #status{font-size:14px;line-height:1.2;margin-bottom:-6px}
+#game.round-phase.compact-round:has(#roundPlayerAvatars.many-players:not(.hidden)) #answers.round-mode .answer input{scroll-margin-top:calc(env(safe-area-inset-top,0px) + 106px)}
+@media(max-width:350px){#roundPlayerAvatars{gap:1px}}
+
 #answers.round-mode .answer input{scroll-margin-top:calc(env(safe-area-inset-top,0px) + 66px);scroll-margin-bottom:14px}
 #answers.round-mode .answer input:focus{outline:none;border-bottom:2px solid var(--ink);background:#fff5cf}
 #answers.round-mode .answer input[aria-invalid="true"]{border-bottom-color:var(--red);background:#fff0ed}
@@ -199,7 +213,7 @@ button,input,select,textarea{font:inherit;color:inherit;min-width:0}button{curso
 <footer class="room-start"><div><strong id="roomStartTitle">Hazır mısınız?</strong><span id="roomStartDesc">Herkes katıldığında oyunu başlat.</span></div><button id="startBtn" class="room-start-btn" onclick="startGame()">Oyunu Başlat →</button></footer>
 </div></section>
 <section id="game" class="screen-game hidden"><div class="game-shell"><header class="game-header"><div class="game-brand"><span></span> İsim Şehir</div><div style="display:flex;align-items:center;gap:8px;"><button id="muteBtn" class="room-icon-btn mute-btn" type="button" data-sound-toggle aria-label="Sesi Aç/Kapat" title="Ses Aç/Kapat"><svg class="sound-ink" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#1C2F6B" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3zM15 9q3 3 0 6M18 6q6 6 0 12"/></svg></button><span id="roundNo" class="roundnum">1. Tur</span><button class="room-icon-btn" onclick="openGameMenu()">Menü</button></div></header><div id="roundTransition" class="round-transition" role="status" aria-live="polite" aria-hidden="true"><div class="round-transition-card"><div class="round-transition-kicker">YENİ TUR HAZIRLANIYOR</div><div id="roundTransitionTitle" class="round-transition-title">3. TUR</div><div id="roundTransitionSub" class="round-transition-sub">Harf hazırlanıyor...</div><div class="round-transition-progress"><span></span><span></span><span></span></div></div></div><div id="gameNetBanner" class="game-net-banner hidden"><span id="gameNetText">🟠 Bağlantı kesildi — yeniden bağlanılıyor...</span><button type="button" class="reconnect-btn" onclick="forceReconnect()">🔄 Yeniden Bağlan</button></div><div id="wheelArea" class="wheel-wrap"><div class="wheel-pointer"></div><div id="wheel" class="wheel"><div id="letter" class="wheel-center">?</div></div><div id="wheelBurst" class="wheel-burst">HARF HAZIR</div></div><div id="wheelLabel" class="wheel-label">Harf seçiliyor...</div><div id="rushBanner" class="rush-banner hidden"><span class="rush-icon">🛑</span><span class="rush-kicker">İSİM ŞEHİR DURDU!</span><span id="rushText" class="rush-sub">Rakip bitirdi, son 15 saniye!</span></div>
-<div class="timer-hud" id="timerHud"><div class="timer-row"><span>KALAN SÜRE</span><strong id="compactLetter"></strong><span id="compactDot" aria-hidden="true">·</span><strong id="timer">120 sn</strong></div><div class="timer-track"><div id="timerFill" class="timer-fill"></div></div></div><div id="livePlayerProgress" class="live-progress hidden" aria-live="polite"></div><div id="status" class="status">Cevaplarını seçilen harfle doldur.</div><div id="answers" class="answers"></div><button id="finishBtn" class="game-submit-btn" onclick="finishRound()">Cevapları Gönder →</button><div class="scorebar"><div class="score"><span>Toplam Puan</span><b id="myScore">0</b></div><div class="score"><span id="leaderLabel">Lider</span><span id="leaderName">—</span><b id="enemyScore">0</b></div><div class="score"><span>Bu Tur</span><b id="roundScore">0</b></div></div></div><footer id="voteDock" aria-label="Oylama işlemleri"></footer><div id="resultDock"></div></section>
+<div class="timer-hud" id="timerHud"><div class="timer-row"><span>KALAN SÜRE</span><strong id="compactLetter"></strong><span id="compactDot" aria-hidden="true">·</span><strong id="timer">120 sn</strong></div><div class="timer-track"><div id="timerFill" class="timer-fill"></div></div><div id="roundPlayerAvatars" class="hidden" role="group" aria-label="Diğer oyuncuların cevap durumu" aria-live="polite"></div></div><div id="livePlayerProgress" class="live-progress hidden" aria-live="polite"></div><div id="status" class="status">Cevaplarını seçilen harfle doldur.</div><div id="answers" class="answers"></div><button id="finishBtn" class="game-submit-btn" onclick="finishRound()">Cevapları Gönder →</button><div class="scorebar"><div class="score"><span>Toplam Puan</span><b id="myScore">0</b></div><div class="score"><span id="leaderLabel">Lider</span><span id="leaderName">—</span><b id="enemyScore">0</b></div><div class="score"><span>Bu Tur</span><b id="roundScore">0</b></div></div></div><footer id="voteDock" aria-label="Oylama işlemleri"></footer><div id="resultDock"></div></section>
 </main>
 <div id="gameMenu" class="menu-overlay" onclick="if(event.target===this)closeGameMenu()"><div class="menu-box"><h2>Oyun Menüsü</h2><p>Oyundan çıkabilir, ana menüye dönebilir veya oyuna devam edebilirsin.</p><button class="btn cancel-btn" onclick="closeGameMenu()">Oyuna Devam Et</button><button class="btn secondary" onclick="returnToMainMenu()">Ana Menüye Dön</button><button class="btn danger-btn" onclick="leaveGame()">Odadan Çık</button></div></div><div id="toast" class="toast"></div>
 <div id="reactionContainer" class="reaction-container" aria-hidden="true"></div>
@@ -378,6 +392,7 @@ function resetLocalGameState(){
  const gameEl=$('game');if(gameEl)gameEl.classList.remove('final-phase','results-phase','round-phase','voting-phase');
  if(typeof setConnectionUiState==='function')setConnectionUiState('ok','🌐 Oda bağlantısı hazırlanıyor...',false);
  const prog=$('livePlayerProgress');if(prog){prog.innerHTML='';prog.classList.add('hidden');}
+ const roundAvatars=$('roundPlayerAvatars');if(roundAvatars){roundAvatars.innerHTML='';roundAvatars.classList.add('hidden');}
 }
 let leavingRoom=false;
 // Only the menu observes the initial handshake. Reconnects use the normal flow.
@@ -1215,7 +1230,7 @@ function bindConnection(conn){
    }else if(data.type==='answers'&&!isHost){
      if(Number(data.round)!==round)return;
      Object.assign(netAnswers,data.answers||{});
-     (data.players||[]).forEach(n=>onlinePlayers[n]={name:n});
+     (data.players||[]).forEach(n=>onlinePlayers[n]={...onlinePlayers[n],name:n,avatar:Number(data.avatars?.[n]??onlinePlayers[n]?.avatar??0)});
      Object.assign(submittedPlayers,data.submitted||{});
      renderPlayers();
      // Only rebuild the voting screen when the host says this round is
@@ -1250,7 +1265,7 @@ function bindConnection(conn){
        roundDeadline=Date.now()+remaining*1000;seconds=remaining;$('timer').textContent=seconds+' sn';updateTimerHud();
        if(seconds<=0)finishRound();
      }
-     persistGuestSession();
+     renderLiveProgress();persistGuestSession();
    }else if(data.type==='roundResume'&&!isHost){
      if(Number(data.round)!==Number(round)&&Number(data.round)<Number(round))return;
      round=Number(data.round)||1;
@@ -1793,18 +1808,37 @@ function bindAnswerArena(){
 }
 function renderLiveProgress(){
  const box=$('livePlayerProgress');
- if(!box)return;
+ const avatars=$('roundPlayerAvatars');
+ if(!box||!avatars)return;
+ const hideAvatars=()=>{avatars.classList.add('hidden');avatars.innerHTML='';};
  const gameEl=$('game');
- if(!gameEl||gameEl.classList.contains('hidden')||!roundState){box.classList.add('hidden');return;}
+ if(!gameEl||gameEl.classList.contains('hidden')||!roundState){box.classList.add('hidden');hideAvatars();return;}
  const phase=roundState.phase;
  const wheelEl=$('wheel'),answersEl=$('answers');
  const spinningNow=!!(window.__isWheelSpinning||(wheelEl&&wheelEl.classList.contains('spinning'))||(phase==='round'&&answersEl&&answersEl.classList.contains('hidden-answers')));
  if(spinningNow||(phase!=='round'&&phase!=='waiting-players'&&phase!=='voting')){
-   box.classList.add('hidden');
+   box.classList.add('hidden');hideAvatars();
    return;
  }
  const humans=Object.keys(onlinePlayers).length?[...new Set([me,...Object.keys(onlinePlayers).filter(n=>n!==me)])]:[me].filter(Boolean);
  const isVotePhase=phase==='voting';
+ if(!isVotePhase){
+   box.classList.add('hidden');
+   box.innerHTML='';
+   const others=humans.filter(n=>n&&n!==me).map(n=>({name:n,avatar:avatarIdFor(n)}));
+   bots.forEach((b,i)=>{if(b.name!==me&&!others.some(p=>p.name===b.name))others.push({name:b.name,avatar:b.avatar??((i+4)%AVATARS.length),bot:true})});
+   if(!others.length){hideAvatars();return;}
+   const markup=others.map(p=>{
+     const done=submittedPlayers[p.name]===true||!!(p.bot&&Array.isArray(netAnswers[p.name]));
+     const label=esc(p.name+(done?' · Cevabını gönderdi':' · Cevabı bekleniyor'));
+     return '<span class="round-player-avatar" data-round-player="'+esc(p.name)+'" data-submitted="'+done+'" role="img" aria-label="'+label+'" title="'+label+'">'+avatarSvg(p.avatar,true)+(done?'<span class="round-submitted-tick" aria-hidden="true"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m2 6 3 3 5-6"/></svg></span>':'')+'</span>';
+   }).join('');
+   if(avatars.innerHTML!==markup)avatars.innerHTML=markup;
+   avatars.classList.toggle('many-players',others.length>3);
+   avatars.classList.remove('hidden');
+   return;
+ }
+ hideAvatars();
  const humanPills=humans.map(n=>{
    const done=isVotePhase?(votingDone[n]===true):(submittedPlayers[n]===true);
    const badge=isVotePhase?(done?'✓ Oyladı':'Oyluyor...'):(done?'✓ Hazır':'Yazıyor...');
