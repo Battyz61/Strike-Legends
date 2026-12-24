@@ -7,10 +7,10 @@ const assert=require('node:assert/strict');
 const BASE='https://isim-sehir-preview.batuhantysz.workers.dev/';
 async function expectPreview(){
  for(let i=0;i<36;i++){
-  const res=await fetch(BASE+'?quality=vote-dock-v7');
+  const res=await fetch(BASE+'?quality=round-avatars-v1');
   if(res.ok){
    const html=await res.text();
-   if(!html.includes('function mountVoteDock()')){await new Promise(resolve=>setTimeout(resolve,5000));continue;}
+   if(!html.includes('roundPlayerAvatars')||!html.includes('data-round-player')){await new Promise(resolve=>setTimeout(resolve,5000));continue;}
    const css=html.match(/href="(\/assets\/index-[^"]+\.css)"/)?.[1];
    if(css){
     const asset=await fetch(new URL(css,BASE));
@@ -142,6 +142,16 @@ async function expectPreview(){
   assert.ok(clocks.every(c=>c.remaining>=118000&&c.remaining<=120000&&c.seconds>=119&&!c.selection&&!c.awaiting),JSON.stringify(clocks));
   assert.ok(Math.max(...clocks.map(c=>c.deadline))-Math.min(...clocks.map(c=>c.deadline))<1000,'host synced reveal');
   console.log('PASS focused spinning wheel, deadline zero until host reveal, four synchronized clocks',clocks);
+  // Round-only avatar status, fixed-size and confined to the timer strip.
+  for(const p of pages){
+   const ui=await p.evaluate(()=>{
+    const a=document.querySelector('#roundPlayerAvatars'),h=document.querySelector('#timerHud').getBoundingClientRect();
+    return {parent:a.parentElement.id,old:getComputedStyle(document.querySelector('#livePlayerProgress')).display,me,theme:document.querySelector('meta[name="theme-color"]').content,status:parseFloat(getComputedStyle(document.querySelector('#status')).fontSize),sound:!!document.querySelector('#muteBtn .sound-ink'),avatars:[...a.children].map(el=>{const r=el.getBoundingClientRect();return {name:el.dataset.roundPlayer,submitted:el.dataset.submitted,tick:!!el.querySelector('.round-submitted-tick'),w:r.width,h:r.height,inside:r.left>=h.left&&r.right<=h.right&&r.top>=h.top&&r.bottom<=h.bottom}})};
+   });
+   assert.equal(ui.parent,'timerHud');assert.equal(ui.old,'none');assert.equal(ui.theme,'#FBFAF4');assert.equal(ui.status,14);assert.ok(ui.sound);
+   assert.equal(ui.avatars.length,7);assert.ok(ui.avatars.every(a=>a.name!==ui.me&&a.w===28&&a.h===28&&a.inside&&(a.name.startsWith('Bot ')?a.tick&&a.submitted==='true':!a.tick&&a.submitted==='false')),JSON.stringify(ui));
+  }
+  console.log('PASS round opponents only, 28px avatars inside timer, no premature ticks, paper theme, navy sound and small helper text');
   const letter=await host.innerText('#letter');
   for(let i=0;i<pages.length;i++){
    const p=pages[i];assert.equal(await p.innerText('#letter'),letter);
@@ -162,6 +172,11 @@ async function expectPreview(){
   const disabled=await host.locator('#finishBtn').evaluate(b=>({disabled:b.disabled,bg:getComputedStyle(b).backgroundColor}));
   assert.equal(disabled.disabled,true);
   assert.equal(disabled.bg,'rgb(227, 229, 233)');
+  for(const p of guests){
+   await p.waitForFunction(name=>[...document.querySelectorAll('#roundPlayerAvatars .round-player-avatar')].some(el=>el.dataset.roundPlayer===name&&el.dataset.submitted==='true'&&el.querySelector('.round-submitted-tick')),specs[0].name);
+   await checkLayout(p,'submitted avatars');
+  }
+  console.log('PASS host submission green tick propagated to all three guests');
   await Promise.all(guests.map(p=>p.click('#finishBtn')));
   await Promise.all(pages.map(p=>p.waitForSelector('.vote-player:visible')));
   for(const p of pages){
@@ -253,6 +268,15 @@ async function expectPreview(){
   await host.click('.result-next');
   await Promise.all(pages.map(p=>p.waitForSelector('#answers input:visible')));
   for(const p of pages)assert.ok(await p.locator('.game-shell > #finishBtn').isVisible(),'submit restored in round layout');
+  for(const p of pages)assert.equal(await p.locator('#roundPlayerAvatars [data-submitted=true]:not([data-round-player^="Bot "])').count(),0,'human ticks reset on next round');
+  const soloCtx=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,reducedMotion:'reduce'});
+  const solo=await soloCtx.newPage();solo.on('pageerror',e=>errors.push('Solo: '+e.message));
+  await solo.goto(BASE,{waitUntil:'domcontentloaded'});await solo.fill('#notebook-host','Solo Test');
+  await solo.locator('.notebook-settings select').nth(1).selectOption('off');
+  await solo.getByRole('button',{name:'Oda Oluştur',exact:true}).click();
+  await solo.waitForSelector('#room-pages:not([inert]) #room:visible');await solo.click('#startBtn');await solo.waitForSelector('#answers input:visible');
+  assert.equal(await solo.locator('#roundPlayerAvatars').isVisible(),false);assert.equal(await solo.locator('#livePlayerProgress').isVisible(),false);
+  await soloCtx.close();console.log('PASS solo has no player status row');
   assert.deepEqual(errors,[]);
   console.log('PASS 8-player mixed results, scroll, synchronized score, next round and no page errors',scores);
  }finally{await browser.close()}
