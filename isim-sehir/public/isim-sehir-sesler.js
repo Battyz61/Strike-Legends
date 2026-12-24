@@ -69,9 +69,7 @@ window.SESLER = (() => {
   };
   const sync = () => {
     document.querySelectorAll("[data-sound-toggle]").forEach(button => {
-      if (button.classList.contains("menu-sound-toggle")) {
-        button.innerHTML = '<svg class="sound-ink" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#1C2F6B" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3z' + (muted ? 'M16 9l5 6M21 9l-5 6' : 'M15 9q3 3 0 6M18 6q6 6 0 12') + '"/></svg>';
-      } else button.textContent = muted ? "🔇" : "🔊";
+      button.innerHTML = '<svg class="sound-ink" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#1C2F6B" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3z' + (muted ? 'M16 9l5 6M21 9l-5 6' : 'M15 9q3 3 0 6M18 6q6 6 0 12') + '"/></svg>';
       button.classList.toggle("muted", muted);
       button.setAttribute("aria-label", muted ? "Sesi Aç" : "Sesi Kapat");
       button.title = muted ? "Sesi Aç" : "Sesi Kapat";
