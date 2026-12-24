@@ -124,6 +124,9 @@ async function expectPreview(){
   await checkLayout(short,'short viewport');
   await short.setViewportSize({width:390,height:844});
   await host.click('#finishBtn');
+  // The normal-motion button has a 120ms background transition. Measure
+  // after the actual disabled visual state settles, not its first frame.
+  await host.waitForFunction(()=>{const b=document.querySelector('#finishBtn');return b.disabled&&getComputedStyle(b).backgroundColor==='rgb(227, 229, 233)'},null,{timeout:3000});
   const disabled=await host.locator('#finishBtn').evaluate(b=>({disabled:b.disabled,bg:getComputedStyle(b).backgroundColor}));
   assert.equal(disabled.disabled,true);
   assert.equal(disabled.bg,'rgb(227, 229, 233)');
