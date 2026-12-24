@@ -7,11 +7,14 @@ const assert=require('node:assert/strict');
 const BASE='https://isim-sehir-preview.batuhantysz.workers.dev/';
 async function expectPreview(){
  for(let i=0;i<36;i++){
-  const res=await fetch(BASE+'?quality=shared-page-sound-v5');
-  if(res.ok&&(await res.text()).includes('/sayfa-cevir.js')){
-   const sound=await fetch(BASE+'isim-sehir-sesler.js?quality=shared-page-sound-v5');
-   const page=await fetch(BASE+'sayfa-cevir.js?quality=shared-page-sound-v5');
-   if(sound.ok&&page.ok&&(await sound.text()).includes('const playPageSound = render')&&(await page.text()).includes('function sayfaSesi()'))return;
+  const res=await fetch(BASE+'?quality=menu-details-v6');
+  if(res.ok){
+   const html=await res.text();
+   const css=html.match(/href="(\/assets\/index-[^"]+\.css)"/)?.[1];
+   if(css){
+    const asset=await fetch(new URL(css,BASE));
+    if(asset.ok&&(await asset.text()).includes('.menu-title-underline'))return;
+   }
   }
   await new Promise(resolve=>setTimeout(resolve,5000));
  }
@@ -42,6 +45,34 @@ async function expectPreview(){
    assert.ok(m.doc<=m.width+2&&m.body<=m.width+2&&m.game<=m.shown+2,phase+' overflow '+JSON.stringify(m));
   };
   await Promise.all(pages.map(p=>checkLayout(p,'home')));
+  // The requested home menu details: safe touch target, hand-drawn line,
+  // 20% smaller rotated tiles, extra spacing and reduced motion.
+  await Promise.all(pages.map(async(p,i)=>{
+   const state=await p.evaluate(()=>{
+    const btn=document.querySelector('.menu-sound-toggle'),tiles=[...document.querySelectorAll('.letter-tiles > span')];
+    const a=btn.getBoundingClientRect(),underline=document.querySelector('.menu-title-underline'),nav=document.querySelector('.notebook-tabs');
+    const heading=document.querySelector('.notebook-heading h1'),range=document.createRange();range.selectNodeContents(heading);
+    const text=range.getBoundingClientRect();
+    const rect=document.querySelector('.letter-tiles').getBoundingClientRect(),next=(getComputedStyle(nav).display==='none'?document.querySelector('.notebook-grid'):nav).getBoundingClientRect();
+    return {w:a.width,h:a.height,top:a.top,right:a.right,vw:innerWidth,titleOverlap:a.x<text.right&&a.right>text.left&&a.y<text.bottom&&a.bottom>text.top,
+      line:getComputedStyle(underline).color,paths:underline.querySelectorAll('path').length,tiles:tiles.map(t=>({w:parseFloat(getComputedStyle(t).width),transform:getComputedStyle(t).transform})),gap:next.top-rect.bottom,cycle:tiles[2].textContent,reduced:matchMedia('(prefers-reduced-motion: reduce)').matches};
+   });
+   assert.equal(state.w,44);assert.equal(state.h,44);
+   assert.ok(state.top>=0&&state.right<=state.vw&&state.top<40&&!state.titleOverlap,JSON.stringify(state));
+   assert.equal(state.line,'rgb(179, 38, 30)');assert.equal(state.paths,2);
+   assert.ok(state.tiles.every(t=>Math.abs(t.w-(state.vw<=700?38.4:40))<0.1&&t.transform!=='none'));
+   assert.equal(new Set(state.tiles.map(t=>t.transform)).size,3);
+   assert.ok(state.gap>25,'extra spacing');
+   if(state.reduced)assert.equal(state.cycle,'?');
+   else await p.waitForFunction(previous=>document.querySelector('.menu-letter-cycle').textContent!==previous,state.cycle,{timeout:4500});
+  }));
+  const reducedPage=guests[0];
+  await reducedPage.emulateMedia({reducedMotion:'reduce'});
+  await reducedPage.waitForFunction(()=>document.querySelector('.menu-letter-cycle').textContent==='?');
+  await new Promise(resolve=>setTimeout(resolve,2600));
+  assert.equal(await reducedPage.locator('.menu-letter-cycle').innerText(),'?');
+  await reducedPage.emulateMedia({reducedMotion:'no-preference'});
+  console.log('PASS menu 44px safe target, title underline, exact 20% smaller distinct angles, spacing, animation and reduced motion');
   await host.fill('#notebook-host',specs[0].name);
   await host.locator('.notebook-settings select').nth(1).selectOption('on');
   await host.locator('.notebook-settings select').nth(2).selectOption('8');
