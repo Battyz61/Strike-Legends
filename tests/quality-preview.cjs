@@ -37,7 +37,8 @@ async function expectPreview(){
    const p=await ctx.newPage();
    p.setDefaultTimeout(30000);
    p.on('pageerror',e=>errors.push(name+': '+e.message));
-   await p.goto(BASE,{waitUntil:'domcontentloaded'});
+   await p.goto(BASE+'?quality=round-avatars-v1',{waitUntil:'domcontentloaded'});
+   await p.waitForSelector('#roundPlayerAvatars',{state:'attached'});
    pages.push(p);
   }
   const [host,...guests]=pages;
@@ -271,7 +272,7 @@ async function expectPreview(){
   for(const p of pages)assert.equal(await p.locator('#roundPlayerAvatars [data-submitted=true]:not([data-round-player^="Bot "])').count(),0,'human ticks reset on next round');
   const soloCtx=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,reducedMotion:'reduce'});
   const solo=await soloCtx.newPage();solo.on('pageerror',e=>errors.push('Solo: '+e.message));
-  await solo.goto(BASE,{waitUntil:'domcontentloaded'});await solo.fill('#notebook-host','Solo Test');
+  await solo.goto(BASE+'?quality=round-avatars-v1',{waitUntil:'domcontentloaded'});await solo.fill('#notebook-host','Solo Test');
   await solo.locator('.notebook-settings select').nth(1).selectOption('off');
   await solo.getByRole('button',{name:'Oda Oluştur',exact:true}).click();
   await solo.waitForSelector('#room-pages:not([inert]) #room:visible');await solo.click('#startBtn');await solo.waitForSelector('#answers input:visible');
