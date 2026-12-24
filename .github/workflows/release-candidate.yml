@@ -18,7 +18,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
-          ref: ba13c08d06b3ff249699ba9605db3d6133a2cbd8
+          ref: 2964f076c595e32ec9d577380342f86cb6de914b
           path: candidate
           persist-credentials: false
       - run: npm --prefix candidate install --no-audit --no-fund

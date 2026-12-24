@@ -3,12 +3,12 @@
 const {chromium,webkit}=require('playwright');
 const assert=require('node:assert/strict');
 const BASE='https://isim-sehir-preview.batuhantysz.workers.dev/';
-const URL=BASE+'?quality=mobile-matrix-v2';
+const URL=BASE+'?quality=mobile-matrix-v3';
 const engine=process.env.QUALITY_BROWSER==='webkit'?'webkit':'chromium';
 const widths=[390,320,430,375,414,360,390,320,430,390];
 async function expectPreview(){
  for(let i=0;i<40;i++){
-  try{const r=await fetch(URL);if(r.ok&&(await r.text()).includes('function queueKeyboardFocus()'))return}catch{}
+  try{const r=await fetch(URL);if(r.ok&&(await r.text()).includes('function markManualRoundScroll()'))return}catch{}
   await new Promise(r=>setTimeout(r,5000));
  }
  throw Error('New round dock not served');
@@ -68,9 +68,9 @@ async function runCapacity(browser,count){
   const last=await snapshot();assert.ok(last.scroll>0,'list scrolls while the timer stays fixed');
   // Drag-equivalent programmatic scroll is the same overflow container used
   // by actual touch input; the Chrome test additionally sends a real wheel.
-  await p.evaluate(()=>document.querySelector('#game .game-shell').scrollTop=0);
+  await p.evaluate(()=>{const scroller=document.querySelector('#game .game-shell');scroller.dispatchEvent(new Event('touchmove',{bubbles:true}));scroller.scrollTop=0});
   await p.waitForFunction(()=>document.querySelector('#game .game-shell').scrollTop<=2);
-  const after=await snapshot();assert.ok(Math.abs(after.timerTop-start.timerTop)<=2&&Math.abs(after.timerBottom-start.timerBottom)<=2);
+  await p.waitForTimeout(400);const after=await snapshot();assert.ok(after.scroll<=2&&Math.abs(after.timerTop-start.timerTop)<=2&&Math.abs(after.timerBottom-start.timerBottom)<=2,'delayed focus correction cannot undo a swipe '+JSON.stringify(after));
   await p.evaluate(()=>{document.activeElement.blur();window.testKeyboardPan(0,0)});
   await p.waitForFunction(()=>!document.querySelector('#game').classList.contains('round-keyboard')&&document.querySelector('#game').getBoundingClientRect().top<=1);
   const closed=await snapshot();assert.ok(closed.timerBottom<=closed.listTop+1&&closed.overflow<=2);

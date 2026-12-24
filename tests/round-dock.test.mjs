@@ -25,9 +25,17 @@ test('Round top dock is outside scroll container and has static timer with limit
  assert.match(html,/if\(compact&&mobileGameScroller\(\)\)mountRoundDock\(\);else clearRoundDock\(\)/);
 });
 test('WebKit focus transfer is coalesced before reading the keyboard viewport',()=>{
- assert.match(html,/let frame=0,focusFrame=0,focusTransition=false/);
+ assert.match(html,/let frame=0,focusFrame=0,focusTransition=false,manualFieldScroll=false/);
  assert.match(html,/focusTransition&&game\.classList\.contains\('round-keyboard'\)/);
  assert.match(html,/focusFrame=requestAnimationFrame\(\(\)=>\{focusFrame=0;focusTransition=false;refreshKeyboardLayout\(\);\}\)/);
  assert.match(html,/answers\.addEventListener\('focusin',queueKeyboardFocus\)/);
  assert.match(html,/answers\.addEventListener\('focusout',queueKeyboardFocus\)/);
+});
+
+test('Manual wheel/touch scrolling cancels delayed focus correction until next input focus',()=>{
+ assert.match(html,/if\(manualFieldScroll\)return/);
+ assert.match(html,/function queueKeyboardFocus\(\)\{\s*manualFieldScroll=false/);
+ assert.match(html,/function markManualRoundScroll\(\)\{[\s\S]*?manualFieldScroll=true;[\s\S]*?clearTimeout\(settleTimer\)/);
+ assert.match(html,/addEventListener\('touchmove',markManualRoundScroll/);
+ assert.match(html,/addEventListener\('wheel',markManualRoundScroll/);
 });
