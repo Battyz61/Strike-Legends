@@ -8,12 +8,12 @@ const begin=html.indexOf('let lastTickTime=0;');
 const end=html.indexOf('function answerDraftKey()',begin);
 assert.ok(begin>=0 && end>begin);
 const source=html.slice(begin,end);
-function harness(reduceMotion){
+function harness(reduceMotion,desktop=true){
  const frames=new Map(),timers=new Map(),classes=new Set();
  let id=0,angle='',reveals=0;
  const wheel={classList:{add(x){classes.add(x)},remove(x){classes.delete(x)}},style:{setProperty(k,v){if(k==='transform')angle=v}}};
  const ctx=vm.createContext({
-  window:{matchMedia:()=>({matches:reduceMotion})},performance:{now:()=>0},
+  window:{matchMedia:q=>({matches:q.includes('hover')?desktop:reduceMotion})},performance:{now:()=>0},
   wheelRevealTimer:0,wheelSpinFrame:0,roundToken:1,roundState:{phase:'round'},
   $:id=>id==='wheel'?wheel:{classList:{contains:()=>true}},
   requestAnimationFrame(cb){const n=++id;frames.set(n,cb);return n},
@@ -42,4 +42,15 @@ for (const reduceMotion of [false,true]){
 test('Fallback reveals if animation frames are paused and wheel-off bypass remains',()=>{
  const h=harness(false);h.timeout();assert.equal(h.reveals(),1);h.advance(4600);assert.equal(h.reveals(),1);
  assert.match(html,/if\(\$\('wheelSelect'\)\?\.value==='off'\)\{revealRound\(token\);return\}/);
+});
+
+test('Desktop wheel keeps moving late in the spin without speeding up mobile',()=>{
+ for(const desktop of [true,false]){
+  const h=harness(false,desktop);
+  h.advance(3000);
+  const before=parseFloat(h.angle().slice(7));
+  h.advance(4000);
+  const delta=parseFloat(h.angle().slice(7))-before;
+  assert.ok(desktop ? delta>280 : delta<100);
+ }
 });

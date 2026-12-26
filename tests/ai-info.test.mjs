@@ -566,7 +566,7 @@ test('Worker preserves non-AI routing (/legacy redirect, /api/ai-info method gua
 
 test('legacy.html client AI logic normalizes Turkish cache keys, deduplicates concurrent clicks, prunes storage, and fails safely', async () => {
   const html = readFileSync(new URL('../isim-sehir/legacy.html', import.meta.url), 'utf8');
-  const start = html.indexOf("const AI_INFO_CACHE_PREFIX='isimSehirAiV12:';");
+  const start = html.indexOf("const AI_INFO_CACHE_PREFIX='isimSehirAiV13:';");
   const end = html.indexOf('function voteRow(', start);
   assert.ok(start > 0 && end > start, 'Could not locate AI client block in legacy.html');
   const snippet = html.slice(start, end);
@@ -719,7 +719,7 @@ test('legacy.html client AI logic normalizes Turkish cache keys, deduplicates co
 
   // Storage pruning preserves non-AI keys (e.g. multiplayer hostSession) and bounds AI keys
   for (let i = 0; i < 140; i++) {
-    scope.writeClientAiCache(`isimSehirAiV12:eşya|K|test${i}`, {
+    scope.writeClientAiCache(`isimSehirAiV13:eşya|K|test${i}`, {
       text: 'Test',
       analysis: { uygunluk: 'Uygun görünüyor', guven: 'Yüksek', gerekce: 'Test' }
     });

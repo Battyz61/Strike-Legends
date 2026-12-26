@@ -1,5 +1,5 @@
 export const MODEL_CANDIDATES = ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'];
-export const AI_CACHE_VERSION = 'v12';
+export const AI_CACHE_VERSION = 'v13';
 
 const DEFAULT_MEMORY_TTL_MS = 24 * 60 * 60 * 1000;
 const UNCERTAIN_MEMORY_TTL_MS = 6 * 60 * 60 * 1000;
@@ -773,6 +773,59 @@ function forceMaybe(parsed, reason, confidence = 'Orta') {
   parsed.gerekce = reason;
 }
 
+function doubtfulCorrection(parsed, cleanAnswer) {
+  if (!parsed || typeof parsed !== "object" || typeof cleanAnswer !== "string") {
+    return false;
+  }
+  const norm = (s) =>
+    String(s ?? "")
+      .normalize("NFC")
+      .toLocaleLowerCase("tr-TR")
+      .normalize("NFC")
+      .trim()
+      .replace(/\s+/g, " ");
+
+  const target = norm(cleanAnswer);
+  if (!target) return false;
+
+  let suggestion = typeof parsed.duzeltilmisHali === "string" ? norm(parsed.duzeltilmisHali) : "";
+  if (!suggestion) {
+    const text = norm(`${parsed.gerekce ?? ""} ${parsed.bilgi ?? ""}`);
+    const match = text.match(
+      /(?:doğrusu|dogrusu)\s*[:\-]?\s*["'“”‘’«»]?([^"'“”‘’«».,;:!?()]+?)["'“”‘’«»]?\s+olmal[ıi](?:d[ıi]r)?/u
+    );
+    if (match) suggestion = match[1].trim();
+  }
+  if (!suggestion || suggestion === target) return false;
+
+  const a = Array.from(suggestion);
+  const b = Array.from(target);
+  const m = a.length;
+  const n = b.length;
+  const limit = Math.max(m, n) < 7 ? 1 : 2;
+  if (Math.abs(m - n) > limit) return true;
+
+  const dp = Array.from({ length: m + 1 }, (_, i) => {
+    const row = new Int32Array(n + 1);
+    row[0] = i;
+    return row;
+  });
+  for (let j = 1; j <= n; j++) dp[0][j] = j;
+
+  for (let i = 1; i <= m; i++) {
+    for (let j = 1; j <= n; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      let d = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + cost);
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) {
+        d = Math.min(d, dp[i - 2][j - 2] + 1);
+      }
+      dp[i][j] = d;
+    }
+  }
+
+  return dp[m][n] > limit;
+}
+
 function isPlausibleCorrection(correction, originalAnswer) {
   const clean = stripOuterPunctuation(cleanText(correction, 80));
   if (!clean) return false;
@@ -797,7 +850,13 @@ export function postProcessAiResult(rawParsed, cleanCategory, cleanAnswer, clean
   const cat = categoryKey(cleanCategory);
   const targetLetter = letterCheck.targetLetter;
   const count = letterCount(cleanAnswer);
-  const evidence = `${parsed.gerekce} ${parsed.bilgi}`;
+  if (letterCheck.status !== 'MISMATCH' && doubtfulCorrection(parsed, cleanAnswer)) {
+    return {
+      text: 'Bu cevap için güvenilir bir yazım önerisi bulunamadı.',
+      analysis: { uygunluk: 'Tartışmalı', guven: 'Düşük', gerekce: 'Cevabın kategoriye uygunluğunu oyuncular değerlendirmeli.' }
+    };
+  }
+    const evidence = `${parsed.gerekce} ${parsed.bilgi}`;
   const evidenceLower = normalizeTrLower(evidence);
   const hasCorrection = isPlausibleCorrection(parsed.duzeltilmisHali, cleanAnswer);
   const canonicalText = hasCorrection ? stripOuterPunctuation(cleanText(parsed.duzeltilmisHali, 80)) : '';

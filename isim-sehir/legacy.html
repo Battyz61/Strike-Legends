@@ -1713,8 +1713,9 @@ function startWheelSpin(token){
  window.__isWheelSpinning=true;
  const duration=4600;
  const start=performance.now();
- const turns=reduceMotion?0.85:5+Math.random()*0.85;
- const ease=reduceMotion?(t=>t):(t=>1-Math.pow(1-t,3.2));
+ const isDesktop=typeof window!=="undefined"&&typeof window.matchMedia==="function"&&window.matchMedia("(min-width: 900px) and (hover: hover)").matches===true;
+ const turns=isDesktop===true?(reduceMotion?1.15:8+Math.random()):(reduceMotion?0.85:5+Math.random()*0.85);
+ const ease=reduceMotion?(t=>t):(isDesktop===true?(t=>1-Math.pow(1-t,2)):(t=>1-Math.pow(1-t,3.2)));
  lastTickTime=0;
  let nextTickInterval=65;
  function frame(now){
@@ -2046,7 +2047,7 @@ function registerNetworkVote(voter,answer,cat,correct,owner=null){
  if(isHost)broadcast({type:'voteUpdate',round,voter,answer,cat,correct,owner});
  if(voter===me)updateVoteSummary();
 }
-const AI_INFO_CACHE_PREFIX='isimSehirAiV12:';
+const AI_INFO_CACHE_PREFIX='isimSehirAiV13:';
 const AI_INFO_CACHE_TTL_MS=24*60*60*1000;
 const AI_INFO_UNCERTAIN_TTL_MS=6*60*60*1000;
 const AI_INFO_CACHE_MAX_ITEMS=120;
