@@ -18,9 +18,11 @@ jobs:
           persist-credentials: false
       - run: node --test tests/*.test.mjs && node tests/sound.cjs
       - run: npm install --prefix tests --no-save --ignore-scripts playwright@1.56.1
-      - run: node tests/quality-preview.cjs
+      - name: Verify room, scoring and reconnect on the preview
+        run: node tests/quality-preview.cjs
 
-      - run: node tests/mobile-matrix.cjs
+      - name: Exercise keyboard, scrolling and player counts
+        run: node tests/mobile-matrix.cjs
   webkit-mobile:
     runs-on: ubuntu-24.04
     timeout-minutes: 12
@@ -30,6 +32,7 @@ jobs:
           persist-credentials: false
       - run: npm install --prefix tests --no-save --ignore-scripts playwright@1.56.1
       - run: npx --prefix tests playwright install --with-deps webkit
-      - run: node tests/mobile-matrix.cjs
+      - name: Exercise keyboard, scrolling and player counts
+        run: node tests/mobile-matrix.cjs
         env:
           QUALITY_BROWSER: webkit
