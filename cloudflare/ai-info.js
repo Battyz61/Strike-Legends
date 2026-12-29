@@ -1,13 +1,13 @@
-export const MODEL_CANDIDATES = ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'];
-export const AI_CACHE_VERSION = 'v13';
+export const MODEL_CANDIDATES = ['gemini-helium', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'];
+export const AI_CACHE_VERSION = 'v14';
 
 const DEFAULT_MEMORY_TTL_MS = 24 * 60 * 60 * 1000;
 const UNCERTAIN_MEMORY_TTL_MS = 6 * 60 * 60 * 1000;
 const MEMORY_CACHE_MAX_ENTRIES = 500;
 const EDGE_CACHE_TTL_SECONDS = 86400;
 const EDGE_UNCERTAIN_TTL_SECONDS = 21600;
-const GEMINI_ATTEMPT_TIMEOUT_MS = 5500;
-// A single bounded attempt per model keeps both attempts below the 14s client timeout.
+const GEMINI_ATTEMPT_TIMEOUT_MS = 4000;
+// A single bounded attempt per model keeps three attempts below the 14s client timeout.
 const RETRY_DELAYS_MS = [0];
 const MODEL_429_COOLDOWN_MS = 45 * 1000;
 const MODEL_404_COOLDOWN_MS = 10 * 60 * 1000;
@@ -1245,7 +1245,15 @@ async function callGeminiWithFallback({
             headers: { 'content-type': 'application/json', 'x-goog-api-key': apiKey },
             // Workers 'error' değerini desteklemez; 3xx aşağıda !response.ok olarak reddedilir.
             redirect: 'manual',
-            body: bodyJson
+            body: model === 'gemini-helium'
+              ? JSON.stringify({
+                  ...requestBody,
+                  generationConfig: {
+                    ...requestBody.generationConfig,
+                    thinkingConfig: { thinkingLevel: 'MINIMAL' }
+                  }
+                })
+              : bodyJson
           },
           attemptTimeoutMs
         ));
@@ -1264,18 +1272,24 @@ async function callGeminiWithFallback({
 
       if (response.ok) {
         const raw = String(
-          data?.candidates?.[0]?.content?.parts?.map(part => part.text || '').join('') || ''
+          data?.candidates?.[0]?.content?.parts?.filter(part => !part.thought).map(part => part.text || '').join('') || ''
         ).trim();
         if (!raw) {
-          return { ok: false, status: 502, error: 'AI_EMPTY_RESPONSE' };
+          lastStatus = 502;
+          attempts.push({ model, kind: 'empty_response' });
+          break;
         }
         const parsed = parseGeminiJson(raw);
         if (!parsed) {
-          return { ok: false, status: 502, error: 'AI_INVALID_RESPONSE' };
+          lastStatus = 502;
+          attempts.push({ model, kind: 'invalid_response' });
+          break;
         }
         const processed = postProcessAiResult(parsed, cleanCategory, cleanAnswer, cleanLetter, letterCheck);
         if (!processed) {
-          return { ok: false, status: 502, error: 'AI_EMPTY_RESPONSE' };
+          lastStatus = 502;
+          attempts.push({ model, kind: 'empty_response' });
+          break;
         }
         return { ok: true, payload: processed, model };
       }
@@ -1462,7 +1476,7 @@ export async function handleAi(request, env, ctx = null, options = {}) {
     setMemoryCached(cacheKey, outcome.payload, nowFn());
     writeEdgeCache(cacheKey, outcome.payload, ctx, edgeCacheOverride);
 
-    return jsonResponse(outcome.payload, 200, { 'x-ai-cache': 'MISS' });
+    return jsonResponse(outcome.payload, 200, { 'x-ai-cache': 'MISS', 'x-ai-model': outcome.model });
   } catch (error) {
     console.error('Cloudflare AI info error', error);
     return jsonResponse({ error: 'AI_SERVER_ERROR' }, 500);

@@ -566,7 +566,7 @@ test('Worker preserves non-AI routing (/legacy redirect, /api/ai-info method gua
 
 test('legacy.html client AI logic normalizes Turkish cache keys, deduplicates concurrent clicks, prunes storage, and fails safely', async () => {
   const html = readFileSync(new URL('../isim-sehir/legacy.html', import.meta.url), 'utf8');
-  const start = html.indexOf("const AI_INFO_CACHE_PREFIX='isimSehirAiV13:';");
+  const start = html.indexOf("const AI_INFO_CACHE_PREFIX='isimSehirAiV14:';");
   const end = html.indexOf('function voteRow(', start);
   assert.ok(start > 0 && end > start, 'Could not locate AI client block in legacy.html');
   const snippet = html.slice(start, end);
@@ -719,7 +719,7 @@ test('legacy.html client AI logic normalizes Turkish cache keys, deduplicates co
 
   // Storage pruning preserves non-AI keys (e.g. multiplayer hostSession) and bounds AI keys
   for (let i = 0; i < 140; i++) {
-    scope.writeClientAiCache(`isimSehirAiV13:eşya|K|test${i}`, {
+    scope.writeClientAiCache(`isimSehirAiV14:eşya|K|test${i}`, {
       text: 'Test',
       analysis: { uygunluk: 'Uygun görünüyor', guven: 'Yüksek', gerekce: 'Test' }
     });
@@ -864,7 +864,7 @@ test('Gemini fetch uses a redirect mode that Cloudflare Workers supports', async
   const res = await handleAi(makeAiRequest({ category: 'Hayvan', letter: 'K', answer: 'Kirpi' }),
     { GEMINI_API_KEY: 'test' }, null, { fetchImpl, edgeCache: null });
   const body = await res.json();
-  assert.deepEqual(modes, ['manual', 'manual']);
+  assert.deepEqual(modes, MODEL_CANDIDATES.map(() => 'manual'));
   assert.ok(body.attempts.every(a => a.kind === 'upstream_http' && a.status === 302));
 });
 
@@ -908,4 +908,19 @@ test('Preview and production never share memory, in-flight or edge AI cache entr
   assert.match((await pEdge.json()).text, /Önizleme/);
   assert.match((await lEdge.json()).text, /Canlı/);
   assert.equal(calls, 2);
+});
+
+test('Helium invalid output and Flash Lite overload fall through to the last model', async () => {
+  const calls = [];
+  const fetchImpl = async (url, init) => {
+    calls.push(url.split('/models/')[1].split(':')[0]);
+    if (calls.length === 1) return Response.json({candidates:[{content:{parts:[{text:'???'}]}}]});
+    if (calls.length === 2) return new Response('', {status:503});
+    return geminiOkResponse({uygunluk:'Uygun görünüyor', guven:'Yüksek', gerekce:'Masa bir eşyadır.', bilgi:'Masa bir mobilyadır.'});
+  };
+  const response = await handleAi(makeAiRequest({category:'Eşya',letter:'M',answer:'Masa'}),
+    {GEMINI_API_KEY:'test-key'},null,{fetchImpl,edgeCache:null});
+  assert.deepEqual(calls,['gemini-helium','gemini-3.5-flash-lite','gemini-3.1-flash-lite']);
+  assert.equal(response.status,200);
+  assert.equal(response.headers.get('x-ai-model'),calls[2]);
 });

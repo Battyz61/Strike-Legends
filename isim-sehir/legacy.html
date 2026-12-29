@@ -2047,7 +2047,7 @@ function registerNetworkVote(voter,answer,cat,correct,owner=null){
  if(isHost)broadcast({type:'voteUpdate',round,voter,answer,cat,correct,owner});
  if(voter===me)updateVoteSummary();
 }
-const AI_INFO_CACHE_PREFIX='isimSehirAiV13:';
+const AI_INFO_CACHE_PREFIX='isimSehirAiV14:';
 const AI_INFO_CACHE_TTL_MS=24*60*60*1000;
 const AI_INFO_UNCERTAIN_TTL_MS=6*60*60*1000;
 const AI_INFO_CACHE_MAX_ITEMS=120;
