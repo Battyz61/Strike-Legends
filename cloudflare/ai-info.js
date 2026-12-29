@@ -1,12 +1,13 @@
 export const MODEL_CANDIDATES = ['gemini-helium', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'];
-export const AI_CACHE_VERSION = 'v14';
+export const AI_CACHE_VERSION = 'v17';
 
 const DEFAULT_MEMORY_TTL_MS = 24 * 60 * 60 * 1000;
 const UNCERTAIN_MEMORY_TTL_MS = 6 * 60 * 60 * 1000;
 const MEMORY_CACHE_MAX_ENTRIES = 500;
 const EDGE_CACHE_TTL_SECONDS = 86400;
 const EDGE_UNCERTAIN_TTL_SECONDS = 21600;
-const GEMINI_ATTEMPT_TIMEOUT_MS = 4000;
+const HELIUM_TIMEOUT_MS = 4500;
+const GEMINI_ATTEMPT_TIMEOUT_MS = 3500;
 // A single bounded attempt per model keeps three attempts below the 14s client timeout.
 const RETRY_DELAYS_MS = [0];
 const MODEL_429_COOLDOWN_MS = 45 * 1000;
@@ -1197,6 +1198,13 @@ function parseGeminiJson(raw) {
   }
 }
 
+// Per isolate: don't stall each vote on a slow primary. Respect any longer quota cooldown.
+function pauseSlowPrimary(model, now) {
+  if (model === 'gemini-helium') {
+    modelCooldownUntil.set(model, Math.max(modelCooldownUntil.get(model) || 0, now + 30000));
+  }
+}
+
 async function callGeminiWithFallback({
   cleanCategory,
   cleanAnswer,
@@ -1206,6 +1214,7 @@ async function callGeminiWithFallback({
   fetchImpl,
   nowFn,
   sleepFn,
+  heliumTimeoutMs,
   attemptTimeoutMs
 }) {
   const prompt = buildGeminiPrompt(cleanCategory, cleanAnswer, cleanLetter, letterCheck);
@@ -1255,13 +1264,14 @@ async function callGeminiWithFallback({
                 })
               : bodyJson
           },
-          attemptTimeoutMs
+          model === 'gemini-helium' ? heliumTimeoutMs : attemptTimeoutMs
         ));
       } catch (err) {
         attempts.push(err?.name === 'AbortError'
           ? { model, kind: 'timeout' }
           : { model, kind: 'fetch_exception', errorName: err?.name === 'TypeError' ? 'TypeError' : 'Error' });
         if (err?.name === 'AbortError') {
+          pauseSlowPrimary(model, nowFn());
           timedOut = true;
           lastStatus = 504;
         } else {
@@ -1291,12 +1301,13 @@ async function callGeminiWithFallback({
           attempts.push({ model, kind: 'empty_response' });
           break;
         }
-        return { ok: true, payload: processed, model };
+        return { ok: true, payload: processed, model, attempts };
       }
 
       lastStatus = response.status || 502;
       attempts.push({ model, kind: 'upstream_http', status: lastStatus });
 
+      if (response.status === 503) pauseSlowPrimary(model, nowFn());
       if (response.status === 429) {
         const waitMs = parseRetryAfterMs(response, MODEL_429_COOLDOWN_MS);
         modelCooldownUntil.set(model, nowFn() + waitMs);
@@ -1438,6 +1449,7 @@ export async function handleAi(request, env, ctx = null, options = {}) {
 
     const letterCheck = checkStartingLetter(cleanAnswer, cleanLetter);
 
+    const started = Date.now();
     const pending = callGeminiWithFallback({
       cleanCategory,
       cleanAnswer,
@@ -1447,6 +1459,7 @@ export async function handleAi(request, env, ctx = null, options = {}) {
       fetchImpl,
       nowFn,
       sleepFn,
+      heliumTimeoutMs: options.attemptTimeoutMs ?? HELIUM_TIMEOUT_MS,
       attemptTimeoutMs
     });
 
@@ -1476,7 +1489,9 @@ export async function handleAi(request, env, ctx = null, options = {}) {
     setMemoryCached(cacheKey, outcome.payload, nowFn());
     writeEdgeCache(cacheKey, outcome.payload, ctx, edgeCacheOverride);
 
-    return jsonResponse(outcome.payload, 200, { 'x-ai-cache': 'MISS', 'x-ai-model': outcome.model });
+    return jsonResponse(outcome.payload, 200, { 'x-ai-cache': 'MISS', 'x-ai-model': outcome.model,
+      'server-timing': 'gemini;dur=' + (Date.now() - started),
+      'x-ai-retry': outcome.attempts.map(a => a.status || a.kind).join(',') || 'none' });
   } catch (error) {
     console.error('Cloudflare AI info error', error);
     return jsonResponse({ error: 'AI_SERVER_ERROR' }, 500);

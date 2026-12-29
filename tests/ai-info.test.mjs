@@ -566,7 +566,7 @@ test('Worker preserves non-AI routing (/legacy redirect, /api/ai-info method gua
 
 test('legacy.html client AI logic normalizes Turkish cache keys, deduplicates concurrent clicks, prunes storage, and fails safely', async () => {
   const html = readFileSync(new URL('../isim-sehir/legacy.html', import.meta.url), 'utf8');
-  const start = html.indexOf("const AI_INFO_CACHE_PREFIX='isimSehirAiV14:';");
+  const start = html.indexOf("const AI_INFO_CACHE_PREFIX='isimSehirAiV17:';");
   const end = html.indexOf('function voteRow(', start);
   assert.ok(start > 0 && end > start, 'Could not locate AI client block in legacy.html');
   const snippet = html.slice(start, end);
@@ -719,7 +719,7 @@ test('legacy.html client AI logic normalizes Turkish cache keys, deduplicates co
 
   // Storage pruning preserves non-AI keys (e.g. multiplayer hostSession) and bounds AI keys
   for (let i = 0; i < 140; i++) {
-    scope.writeClientAiCache(`isimSehirAiV14:eşya|K|test${i}`, {
+    scope.writeClientAiCache(`isimSehirAiV17:eşya|K|test${i}`, {
       text: 'Test',
       analysis: { uygunluk: 'Uygun görünüyor', guven: 'Yüksek', gerekce: 'Test' }
     });
@@ -815,7 +815,8 @@ test('Upstream stalled body is aborted, uses at most one attempt per model, and 
   const aiInfoSource = readFileSync(new URL('../cloudflare/ai-info.js', import.meta.url), 'utf8');
   const attemptMatch = aiInfoSource.match(/const GEMINI_ATTEMPT_TIMEOUT_MS\s*=\s*(\d+);/);
   assert.ok(attemptMatch, 'Could not read GEMINI_ATTEMPT_TIMEOUT_MS from ai-info.js');
-  const worstCaseUpstreamMs = MODEL_CANDIDATES.length * Number(attemptMatch[1]);
+  const worstCaseUpstreamMs = (MODEL_CANDIDATES.length - 1) * Number(attemptMatch[1])
+    + Number(aiInfoSource.match(/const HELIUM_TIMEOUT_MS = (\d+);/)[1]);
   assert.ok(
     worstCaseUpstreamMs < clientTimeoutMs,
     `Worst-case upstream timeout (${worstCaseUpstreamMs}ms) must stay below client timeout (${clientTimeoutMs}ms)`
@@ -923,4 +924,29 @@ test('Helium invalid output and Flash Lite overload fall through to the last mod
   assert.deepEqual(calls,['gemini-helium','gemini-3.5-flash-lite','gemini-3.1-flash-lite']);
   assert.equal(response.status,200);
   assert.equal(response.headers.get('x-ai-model'),calls[2]);
+});
+
+for (const failure of ['timeout','503']) test(`Helium ${failure} skips it briefly, then retries`, async () => {
+  let now = 900000;
+  const calls = [];
+  const fetchImpl = async (url, init) => {
+    const model = url.split('/models/')[1].split(':')[0];
+    calls.push(model);
+    if (calls.length === 1 && failure === '503') return new Response('', {status:503});
+    if (calls.length === 1) throw Object.assign(new Error('slow'), {name:'AbortError'});
+    if (model === 'gemini-helium') {
+      assert.equal(JSON.parse(init.body).generationConfig.thinkingConfig.thinkingLevel, 'MINIMAL');
+      return geminiOkResponse({uygunluk:'Uygun görünüyor',guven:'Yüksek',gerekce:'Bir kuş türüdür.',bilgi:'İbibik göçmen bir kuştur.'});
+    }
+    return geminiOkResponse({uygunluk:'Tartışmalı',guven:'Düşük',gerekce:'Belirsiz.',bilgi:'Tanımlanamadı.'});
+  };
+  const ask = answer => handleAi(makeAiRequest({category:'Hayvan',letter:'İ',answer}),
+    {GEMINI_API_KEY:'test'},null,{fetchImpl,edgeCache:null,nowFn:()=>now});
+  await ask('İstavrit');
+  now += 1000;
+  await ask('İskete');
+  now += 30000;
+  const res = await ask('İbibik');
+  assert.deepEqual(calls,['gemini-helium','gemini-3.5-flash-lite','gemini-3.5-flash-lite','gemini-helium']);
+  assert.equal((await res.json()).analysis.uygunluk,'Uygun görünüyor');
 });
