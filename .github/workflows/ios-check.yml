@@ -27,4 +27,13 @@ jobs:
         run: bash Scripts/check-rules.sh
       - name: Check unsigned Release for generic iOS
         working-directory: IsimSehir-iOS
+        env:
+          RELEASE_OUTPUT_DIR: /tmp/isimsehir-unsigned-release
         run: bash Scripts/check-release.sh
+      - name: Upload unsigned Release package
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: isimsehir-ios-unsigned-release
+          path: /tmp/isimsehir-unsigned-release
+          retention-days: 14
+

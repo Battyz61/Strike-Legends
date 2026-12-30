@@ -33,6 +33,7 @@ test "$(get CFBundleVersion)" = 1
 test "$(get CFBundleIcons:CFBundlePrimaryIcon:CFBundleIconName)" = AppIcon
 test "$(get UIAppFonts:0)" = Assets/PatrickHand-Regular.ttf
 test "$(get ITSAppUsesNonExemptEncryption)" = false
+test "$(get 'UISupportedInterfaceOrientations~ipad:3')" = UIInterfaceOrientationLandscapeRight
 if get NSAppTransportSecurity >/dev/null 2>&1; then
   echo 'Beklenmeyen ATS ayarı' >&2
   exit 1
@@ -40,4 +41,12 @@ fi
 for file in Assets/{PatrickHand-Regular.ttf,OFL.txt,cark.wav,dokun.wav,dur.wav,gonder.wav,harf.wav,hata.wav,katil.wav,puan.wav,saat.wav,sayfa.wav}; do
   cmp "$file" "$app/$file"
 done
+if [[ -n "${RELEASE_OUTPUT_DIR:-}" ]]; then
+  rm -rf "$RELEASE_OUTPUT_DIR"
+  mkdir -p "$RELEASE_OUTPUT_DIR"
+  cp -R "$app" "$RELEASE_OUTPUT_DIR/IsimSehir.app"
+  cp -R "$app.dSYM" "$RELEASE_OUTPUT_DIR/IsimSehir.app.dSYM"
+  cp Info.plist PrivacyInfo.xcprivacy GIZLILIK.md PRIVACY-AUDIT.md BETA-TR.md "$RELEASE_OUTPUT_DIR/"
+fi
 echo "İmzasız Release doğrulandı. $app"
+

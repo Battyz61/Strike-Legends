@@ -18,11 +18,64 @@ func hand(_ size: CGFloat) -> Font {
 
 #if os(iOS)
 @MainActor enum Audio {
+    static let effects = ["cark","dokun","dur","gonder","harf","hata","katil","puan","saat","sayfa"]
+    static var buffers = [String:Data]()
     static var players = [String:AVAudioPlayer]()
+    private static var prepared = false
+    private static var interruptionObserver: NSObjectProtocol?
+
+    static func warmUp() {
+        guard !prepared else { return }
+        prepared = true
+        if interruptionObserver == nil {
+            interruptionObserver = NotificationCenter.default.addObserver(
+                forName: AVAudioSession.interruptionNotification,
+                object: nil,
+                queue: .main
+            ) { notification in
+                let rawType = notification.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
+                if rawType == AVAudioSession.InterruptionType.began.rawValue {
+                    Task { @MainActor in Audio.stopAll() }
+                }
+            }
+        }
+        let urls: [(String, URL)] = effects.compactMap { name in
+            guard let url = Bundle.main.url(forResource: name, withExtension: "wav", subdirectory: "Assets") else { return nil }
+            return (name, url)
+        }
+        Task.detached(priority: .utility) {
+            try? AVAudioSession.sharedInstance().setCategory(.ambient, options: [.mixWithOthers])
+            var loaded = [String: Data]()
+            for (name, url) in urls {
+                if let data = try? Data(contentsOf: url) {
+                    loaded[name] = data
+                }
+            }
+            let snapshot = loaded
+            await MainActor.run {
+                for (name, data) in snapshot where buffers[name] == nil {
+                    buffers[name] = data
+                }
+            }
+        }
+    }
+
+    static func stopAll() {
+        for player in players.values {
+            player.stop()
+            player.currentTime = 0
+        }
+    }
+
     static func play(_ effect: String) {
-        guard !UserDefaults.standard.bool(forKey:"muted"),
-              let file = Bundle.main.url(forResource:effect,withExtension:"wav",subdirectory:"Assets") else { return }
-        if players[effect] == nil { players[effect] = try? AVAudioPlayer(contentsOf:file) }
+        guard !UserDefaults.standard.bool(forKey:"muted") else { return }
+        if players[effect] == nil {
+            if let data = buffers[effect] {
+                players[effect] = try? AVAudioPlayer(data: data)
+            } else if let file = Bundle.main.url(forResource:effect,withExtension:"wav",subdirectory:"Assets") {
+                players[effect] = try? AVAudioPlayer(contentsOf:file)
+            }
+        }
         players[effect]?.currentTime = 0
         players[effect]?.play()
     }
@@ -53,6 +106,7 @@ struct Notebook: View {
     @State var menu = false
     @State var quick = false
     #if os(iOS)
+    @Environment(\.scenePhase) private var scenePhase
     @AppStorage("muted") var muted = false
     struct AIRequest: Identifiable {
         let id = UUID()
@@ -84,17 +138,29 @@ struct Notebook: View {
     var body: some View {
         ZStack {
             paper.ignoresSafeArea()
+            #if os(iOS)
+            Canvas { context, size in
+                let width = max(400, size.width.isFinite ? size.width : 400)
+                var path = Path()
+                for offset in NotebookGrid.lineOffsets(height: Double(size.height)) {
+                    let y = CGFloat(offset)
+                    path.move(to: CGPoint(x: 0, y: y))
+                    path.addLine(to: CGPoint(x: width, y: y))
+                }
+                context.stroke(path, with: .color(Color.blue.opacity(0.2)), lineWidth: 1)
+            }.ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true)
+            #else
             GeometryReader { geo in
                 Path { p in
-                    let height = max(864,geo.size.height)
-                    let width = max(400,geo.size.width)
-                    for i in 1...max(1,Int(height/32)) {
-                        let y = CGFloat(i * 32)
+                    let width = max(400, geo.size.width.isFinite ? geo.size.width : 400)
+                    for offset in NotebookGrid.lineOffsets(height: Double(geo.size.height)) {
+                        let y = CGFloat(offset)
                         p.move(to:CGPoint(x:0,y:y))
                         p.addLine(to:CGPoint(x:width,y:y))
                     }
                 }.stroke(Color.blue.opacity(0.2),lineWidth:1)
             }.ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true)
+            #endif
             VStack(spacing:0) {
                 #if os(iOS)
                 ScrollViewReader { reader in
@@ -118,6 +184,17 @@ struct Notebook: View {
         }.font(hand(18)).foregroundColor(ink).buttonStyle(.plain)
         #if os(iOS)
         .preferredColorScheme(.light)
+        .task { Audio.warmUp() }
+        .onChange(of: muted) { _, isMuted in
+            if isMuted { Audio.stopAll() }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active {
+                relay.handleForeground()
+            } else {
+                Audio.stopAll()
+            }
+        }
         .alert(item:$aiRequest) { request in
             Alert(title:Text("AI bilgisi istiyor musun?"),
                   message:Text("Cevap, kategori ve harf Cloudflare’a gönderilir. Google Gemini’ye iletilebilir ve sonuç önbelleğe alınabilir. Kişisel bilgi içeren cevapları gönderme."),
@@ -148,7 +225,11 @@ struct Notebook: View {
     var audioButton: some View {
         Button {
             muted.toggle()
+            #if os(iOS)
+            if muted { Audio.stopAll() } else { sound("dokun") }
+            #else
             sound("dokun")
+            #endif
         } label: {
             #if os(iOS)
             Image(systemName:muted ? "speaker.slash" : "speaker.wave.2").font(.system(size:17)).frame(width:38,height:38)

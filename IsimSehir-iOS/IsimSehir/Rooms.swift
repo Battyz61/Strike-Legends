@@ -57,6 +57,7 @@ extension Notebook {
             HStack(spacing:5) {
                 ForEach(0..<7,id:\.self) { i in
                     Button {
+                        sound("dokun")
                         if i == 6 { quick.toggle() }
                         else {
                             #if os(iOS)
@@ -150,7 +151,7 @@ extension Notebook {
                     small("Tüm harfler") { g.letters = alphabet; syncSettings() }
                     small("Yaygın harfler") { g.letters = alphabet.filter { !"IÖÜ".contains($0) }; syncSettings() }
                     settings
-                        .onChange(of:choice) { _ in if choice == -1 { syncSettings() } }
+                        .onChange(of:choice) { old, new in if old != -1 && new == -1 { syncSettings() } }
                 } else {
                     Text("\(g.duration) sn · \(g.rounds) tur · Çark " + (g.wheel ? "açık" : "kapalı"))
                     Text("Oda sahibinin başlatması bekleniyor.")
@@ -191,6 +192,7 @@ extension Notebook {
                 guard list.count > 1 else { return }
                 list.removeAll { $0 == title }
             } else { list.append(title) }
+            sound("dokun")
             if letters { g.letters = list } else { g.cats = list }
             syncSettings()
         } label: {
@@ -229,7 +231,8 @@ extension Notebook {
                 }
                 Divider()
             }
-            Text("●  Oyuncu bağlantısı aktif").font(hand(15)).foregroundColor(green)
+            Text(g.reconnecting ? "●  Bağlantı yeniden kuruluyor…" : "●  Oyuncu bağlantısı aktif")
+                .font(hand(15)).foregroundColor(g.reconnecting ? red : green)
         }.card()
     }
     var wheel: some View {
@@ -350,6 +353,7 @@ extension Notebook {
         let selected = g.votes[p]?[i] == yes
         let color = yes ? green : red
         return Button {
+            sound("dokun")
             #if os(iOS)
             relay.vote(p,i,yes)
             #endif

@@ -93,20 +93,24 @@ struct Avatar: View {
     private static func shape(_ row: [Int], _ size: CGFloat) -> Path {
         let factor = size / 256
         return Path { pen in
-            for i in stride(from: 2, to: row.count, by: 2) {
+            guard row.count >= 4 else { return }
+            for i in stride(from: 2, to: row.count - 1, by: 2) {
                 let point = CGPoint(x: CGFloat(row[i]) * factor, y: CGFloat(row[i+1]) * factor)
                 if i == 2 { pen.move(to: point) } else { pen.addLine(to: point) }
             }
         }
     }
     var body: some View {
-        let layers = vectors[min(7, max(0, number))]
+        let clamped = min(vectors.count - 1, max(0, number))
+        let layers = vectors[clamped]
         ZStack {
             ForEach(layers.indices, id: \.self) { i in
                 let row = layers[i]
-                let path = side == 27 ? Self.thumbnails[min(7,max(0,number))][i] : Self.shape(row,side)
-                if row[0] >= 0 { path.fill(palette[row[0]]) }
-                if row[1] >= 0 { path.stroke(palette[row[1]], lineWidth: side * 3 / 64) }
+                let path = side == 27 ? Self.thumbnails[clamped][i] : Self.shape(row,side)
+                if row.count > 1 {
+                    if palette.indices.contains(row[0]) { path.fill(palette[row[0]]) }
+                    if palette.indices.contains(row[1]) { path.stroke(palette[row[1]], lineWidth: side * 3 / 64) }
+                }
             }
         }.frame(width: side, height: side).allowsHitTesting(false)
     }
@@ -131,7 +135,8 @@ private let titleLines: [[Int]] = [
 struct Wordmark: View {
     private static let outline = Path { path in
             for line in titleLines {
-                for i in stride(from:0,to:line.count,by:2) {
+                guard line.count >= 2 else { continue }
+                for i in stride(from:0,to:line.count - 1,by:2) {
                     let pt = CGPoint(x:CGFloat(line[i])/10,y:CGFloat(line[i+1])/10)
                     if i == 0 { path.move(to:pt) } else { path.addLine(to:pt) }
                 }
@@ -181,16 +186,21 @@ private let reactionOutlines = [
 
 struct ReactionMark: View {
     let index:Int
-    var body: some View {
+    private static let outlines: [Path] = reactionOutlines.map { spec in
         Path { pen in
-            for stroke in reactionOutlines[index].split(separator:"/") {
+            for stroke in spec.split(separator:"/") {
                 let coords = stroke.split(separator:" ").compactMap { Int($0) }
-                for i in stride(from:0,to:coords.count,by:2) {
+                guard coords.count >= 2 else { continue }
+                for i in stride(from:0,to:coords.count - 1,by:2) {
                     let pt = CGPoint(x:CGFloat(coords[i])/10,y:CGFloat(coords[i+1])/10)
                     if i == 0 { pen.move(to:pt) } else { pen.addLine(to:pt) }
                 }
             }
-        }.stroke(ink,lineWidth:1.8).frame(width:24,height:24).allowsHitTesting(false)
+        }
+    }
+    var body: some View {
+        let clamped = min(Self.outlines.count - 1, max(0, index))
+        Self.outlines[clamped].stroke(ink,lineWidth:1.8).frame(width:24,height:24).allowsHitTesting(false)
     }
 }
 

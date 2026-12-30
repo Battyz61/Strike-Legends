@@ -4,7 +4,7 @@ Oyunda takma ad kullanın. Gerçek isim, telefon, adres, sağlık bilgisi veya b
 
 ## Oyun ve bağlantı
 
-Uygulama ses tercihini cihazda saklar. Avatar, takma ad, cevaplar, tepkiler, oylar, puanlar ve oda ayarları oyun sırasında bellekte işlenir. Oda kodu bağlantı adresinin parçasıdır. Daveti kopyalarsanız kod veya bağlantı sistem panosuna yazılır.
+Uygulama yalnızca ses tercihini cihazda (`UserDefaults`) saklar. Avatar, takma ad, cevaplar, tepkiler, oylar, puanlar, oda ayarları ve bağlantı kopması hâlinde otomatik yeniden bağlanmak için üretilen rastgele oda anahtarı (`UUID`) yalnızca aktif oyun sırasında bellekte tutulur; odadan ayrılınca bellekten silinir, diske veya `UserDefaults` içine yazılmaz. Oda kodu bağlantı adresinin parçasıdır. Bir davet bağlantısıyla (`?join=`) uygulama açılırsa kod yalnızca ana ekrandaki alana bellekte doldurulur; siz “Odaya Katıl” demeden sunucuya gönderilmez. Daveti kopyalarsanız kod veya bağlantı yalnızca sizin isteğinizle sistem panosuna yazılır.
 
 Cloudflare, bağlantı için IP adresinizi ve istek bilgilerinizi işler. Oyun mesajları şifreli bağlantıyla oda sahibine, oradan ilgili oyunculara iletilir. Oda sahibi gönderdiğiniz içeriği görebilir. Bu iletişim uçtan uca şifrelenmez. Diğer oyuncuların kaydettiği içerikler sizin çıkışınızla silinmez. Bağlantı rolü, geçici kimlik ve rastgele üretilmiş bağlantı anahtarı sunucudaki WebSocket durumuyla ilişkilidir. Sunucu kodunda kalıcı bir maç geçmişi kaydı bulunmuyor.
 

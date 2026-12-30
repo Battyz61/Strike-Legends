@@ -18,12 +18,15 @@ Canlı tarayıcı ile bağımsız WebSocket protokol istemcisi iki rol yönünde
 
 Cihazda iki rolü de deneyin. Bir oyuncu Safari’de özgün oyunu açsın, diğeri uygulamayı kullansın. Lobi, avatar, tur harfi, ilk gönderimden sonraki 15 saniye, zorunlu oylar, puan paylaşımı, final ve rövanşı karşılaştırın. iPad bölünmüş görünümünde klavyeyi ve ses anahtarını kontrol edin.
 
-Bu sürümde WebSocket koptuğunda kullanıcı tekrar bağlanmak için menüye döner. Web sürümündeki oturum kurtarma ve aktif maç sırasında yeniden giriş tam olarak taşınmadı. Uygulama oda sahibi olduğunda gerçek oyuncularla oynanır. Web oda sahibinin eklediği botlar oyuncu listesinde gösterilebilir. Uygulamadan bot eklenmez.
+Anlık WebSocket kopmalarında uygulama bellekteki oturum anahtarıyla otomatik yeniden bağlanmayı dener (geri çekilmeli 5 deneme), tur taslağını ve oyları korur. Oda sahibi ise kopan misafire geçici bekleme süresi tanır ve döndüğünde aktif fazı (`roundSync`, `answersReady`, `votingResult`, `gameFinished`) yeniden gönderir. Uygulama tamamen kapatılıp yeniden açılırsa disk oturum kaydı olmadığından ana menüye dönülür. Uygulama oda sahibi olduğunda gerçek oyuncularla oynanır. Web oda sahibinin eklediği botlar oyuncu listesinde gösterilebilir ve korunur. Uygulamadan bot eklenmez.
 
-## Kural testleri
+## Kural ve regresyon testleri
 
-Rules.swift uygulama ve test için ortak kaynaktır. Tests/RuleTests.swift ile IsimSehir/Rules.swift dosyalarını ayrı bir SwiftUI hedefinde birlikte derleyin. Test giriş noktası uygulama hedefine eklenmemelidir. Başarılı çalışmada PASS 16 görünür. Testler oda açmaz. Türkçe harf dönüşümü, eksik oy, boş cevap, eşitlik, ortak puan, çift hesaplama koruması, sonraki tur, final, rövanş ve çıkış denetlenir.
+Rules.swift uygulama ve test için ortak kaynaktır. Tests/RuleTests.swift ile IsimSehir/Rules.swift dosyalarını ayrı bir SwiftUI hedefinde veya `bash Scripts/check-rules.sh` ile derleyip çalıştırabilirsiniz. Test giriş noktası uygulama hedefine eklenmemelidir. Başarılı çalışmada `PASS 49` görünür. Testler oda açmaz. Türkçe harf dönüşümü, eksik oy, boş cevap, eşitlik, ortak puan, çift hesaplama koruması, sonraki tur, final, rövanş, çıkış, sınırlı defter çizgi geometrisi (açılış donması regresyonu), taşmasız/tür-güvenli sayı ayrıştırma (`WireValue`), `roundSync` idempotent bekleyen gönderim tekrarı, bot koruma, çark sırasında son 15 saniye ve yeniden bağlanma durumları denetlenir.
+
+İzole yerel ortamda gerçek Chrome (`isim-sehir/legacy.html`) + gerçek `cloudflare/room-relay.js` karşısında iki yönlü protokol/puanlama/yeniden bağlanma/ses uyumluluğu için `python3 Scripts/check-web-compat.py` çalıştırılabilir (not: bu betik `Relay.swift`/`Rules.swift` protokolünü aynalayan bir Python modelidir; gerçek iOS Swift çalışma zamanının yerini tutmaz).
 
 TestFlight kontrol listesi ve imzasız Mac derlemesi için [BETA-TR.md](BETA-TR.md) dosyasına bakın. Font, Info.plist içindeki UIAppFonts ile kaydedilir.
 
-Mac üzerinde aynı 16 kontrol için `bash Scripts/check-rules.sh` çalıştırın. GitHub Actions, ios/testflight-check dalında bu denetimi ve imzasız Release derlemesini standart macos-latest ortamında yapar.
+Mac üzerinde aynı 49 kontrol için `bash Scripts/check-rules.sh` çalıştırın. GitHub Actions, ios/testflight-check dalında bu denetimi ve imzasız Release derlemesini standart macos-latest ortamında yapar.
+

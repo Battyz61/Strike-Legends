@@ -10,7 +10,7 @@ import Foundation
         get { state?.wrappedValue ?? Match() }
         set { state?.wrappedValue = newValue }
     }
-    // Do not persist room traffic, cookies or AI responses to disk.
+    // Do not persist room traffic, cookies, reconnect tokens or AI responses to disk.
     private static let session: URLSession = {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.httpShouldSetCookies = false
@@ -18,15 +18,21 @@ import Foundation
         return URLSession(configuration: configuration)
     }()
     private var socket: URLSessionWebSocketTask?
+    private var receiveTask: Task<Void,Never>?
     private var writer: Task<Void,Never>?
     private var timer: Task<Void,Never>?
     private var heartbeat: Task<Void,Never>?
+    private var reconnectTask: Task<Void,Never>?
+    private var reactionTask: Task<Void,Never>?
     private var peers = [String:String]()
+    private var disconnectedPeers = [String:Task<Void,Never>]()
     private var done = Set<String>()
-
+    private var sessionToken = ""
+    private var admitted = false
+    private var reconnectAttempts = 0
+    private var lastSeen = Date()
     private var deadline = Date()
     private var used = Set<String>()
-    private var reactionTask: Task<Void,Never>?
 
     func leave() {
         guard let ws = socket, state != nil, game.page != 5 else { close(); return }
@@ -48,17 +54,33 @@ import Foundation
         }
     }
 
-    func close() {
-        used.removeAll()
-        reactionTask?.cancel()
-        timer?.cancel()
+    private func closeSocket() {
+        receiveTask?.cancel()
+        receiveTask = nil
         heartbeat?.cancel()
+        heartbeat = nil
         writer?.cancel()
         writer = nil
         socket?.cancel(with: .goingAway, reason: nil)
         socket = nil
+    }
+
+    func close() {
+        closeSocket()
+        reconnectTask?.cancel()
+        reconnectTask = nil
+        reactionTask?.cancel()
+        reactionTask = nil
+        timer?.cancel()
+        timer = nil
+        for task in disconnectedPeers.values { task.cancel() }
+        disconnectedPeers.removeAll()
+        used.removeAll()
         peers.removeAll()
         done.removeAll()
+        sessionToken = ""
+        admitted = false
+        reconnectAttempts = 0
         state = nil
     }
 
@@ -78,49 +100,191 @@ import Foundation
         !["__proto__", "constructor", "prototype"].contains(value)
     }
 
+    private func doubleValue(_ raw: Any?, in range: ClosedRange<Double>? = nil) -> Double? {
+        WireValue.double(raw, in: range)
+    }
+
+    private func intValue(_ raw: Any?, in range: ClosedRange<Int>? = nil) -> Int? {
+        WireValue.int(raw, in: range)
+    }
+
+    private func boolValue(_ raw: Any?) -> Bool? {
+        WireValue.bool(raw)
+    }
+
+    private func parseNumbers(_ raw: Any?) -> [String: Double]? {
+        guard let dict = raw as? [String: Any] else { return nil }
+        var out = [String: Double]()
+        for (key, value) in dict {
+            if let num = doubleValue(value, in: 0...1_000_000) { out[key] = num }
+        }
+        return out
+    }
+
+    private func parseAvatars(_ raw: Any?) -> [String: Int]? {
+        guard let dict = raw as? [String: Any] else { return nil }
+        var out = [String: Int]()
+        for (key, value) in dict {
+            if let num = intValue(value, in: 0...7) { out[key] = num }
+        }
+        return out
+    }
+
+    private func parseBots(_ raw: Any?) -> [(name: String, avatar: Int)]? {
+        guard let list = raw as? [Packet] else { return nil }
+        return list.prefix(10).compactMap { item in
+            guard let name = item["name"] as? String, !name.isEmpty else { return nil }
+            return (name: name, avatar: intValue(item["avatar"], in: 0...7) ?? 0)
+        }
+    }
+
+    private func parseBools(_ raw: Any?) -> [String: Bool]? {
+        guard let dict = raw as? [String: Any] else { return nil }
+        var out = [String: Bool]()
+        for (key, value) in dict {
+            if let b = boolValue(value) { out[key] = b }
+        }
+        return out
+    }
+
+    private func parseAnswerRows(_ raw: Any?) -> [[String: String]]? {
+        guard let list = raw as? [Packet] else { return nil }
+        return list.compactMap { row in
+            guard let cat = row["cat"] as? String else { return nil }
+            let val = row["val"] as? String ?? ""
+            return ["cat": cat, "val": val]
+        }
+    }
+
+    private func parseAllAnswers(_ raw: Any?) -> [String: [String]]? {
+        guard let dict = raw as? [String: Any] else { return nil }
+        var out = [String: [String]]()
+        for (player, value) in dict {
+            if let rows = parseAnswerRows(value) {
+                out[player] = values(rows)
+            }
+        }
+        return out
+    }
+
     func open(_ binding: Binding<Match>, _ host: Bool) {
         close()
         state = binding
         let name = game.name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard safe(name), name.count <= 18 else { fail("1–18 karakterlik bir oyuncu adı gir."); return }
         let code = host ? String(Int.random(in: 100000...999999)) : game.code
-        guard code.count == 6, code.allSatisfy({ "0123456789".contains($0) }),
-              let url = URL(string:"wss://isim-sehir.batuhantysz.workers.dev/api/room-relay/" + code)
-        else { fail("6 haneli oda kodunu gir."); return }
-        game.name = name
-        game.code = code
-        game.host = host
-        game.players = [name]
-        game.avatars = [name:game.avatar]
-        game.page = 5
-        game.message = "Odaya bağlanılıyor…"
+        guard code.count == 6, code.allSatisfy({ "0123456789".contains($0) }) else {
+            fail("6 haneli oda kodunu gir."); return
+        }
+        sessionToken = UUID().uuidString.lowercased()
+        admitted = false
+        reconnectAttempts = 0
+        var next = game
+        next.name = name
+        next.code = code
+        next.host = host
+        next.players = [name]
+        next.bots = []
+        next.avatars = [name: next.avatar]
+        next.reconnecting = false
+        next.page = 5
+        next.message = "Odaya bağlanılıyor…"
+        game = next
+        connectSocket(isReconnect: false)
+    }
+
+    private func connectSocket(isReconnect: Bool) {
+        guard state != nil, !sessionToken.isEmpty,
+              let url = URL(string:"wss://isim-sehir.batuhantysz.workers.dev/api/room-relay/" + game.code) else {
+            fail("Oda adresi oluşturulamadı."); return
+        }
+        closeSocket()
         var request = URLRequest(url: url, timeoutInterval: 15)
         request.setValue("https://isim-sehir.batuhantysz.workers.dev", forHTTPHeaderField: "Origin")
         let ws = Self.session.webSocketTask(with: request)
         ws.maximumMessageSize = 262144
         socket = ws
+        lastSeen = Date()
         ws.resume()
-        send(["type":"hello", "role":host ? "host" : "guest", "token":UUID().uuidString.lowercased()])
+        send(["type":"hello", "role":game.host ? "host" : "guest", "token":sessionToken])
+
         heartbeat = Task { [weak self] in
+            let interval: UInt64 = 10_000_000_000
             while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: 15_000_000_000)
+                try? await Task.sleep(nanoseconds: interval)
                 guard let self, self.socket === ws, !Task.isCancelled else { return }
-                if self.game.message == "Odaya bağlanılıyor…" { self.fail("Oda yanıt vermedi."); return }
+                let silentFor = Date().timeIntervalSince(self.lastSeen)
+                if !self.admitted {
+                    if silentFor >= 15 { self.fail("Oda yanıt vermedi."); return }
+                    continue
+                }
+                if silentFor > 25 {
+                    self.handleSocketDrop()
+                    return
+                }
                 do { try await ws.send(.string("ping")) }
-                catch { if self.socket === ws { self.fail("Bağlantı kesildi.") }; return }
+                catch { if self.socket === ws { self.handleSocketDrop() }; return }
             }
         }
-        Task { [weak self] in
+
+        receiveTask = Task { [weak self] in
             do {
-                while self?.socket === ws {
+                while let self, self.socket === ws, !Task.isCancelled {
                     let frame = try await ws.receive()
-                    guard let self, self.socket === ws else { return }
-                    if case .string(let json) = frame,
-                       let m = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? Packet {
-                        self.receive(m)
+                    guard self.socket === ws, !Task.isCancelled else { return }
+                    self.lastSeen = Date()
+                    if case .string(let json) = frame {
+                        if json == "pong" { continue }
+                        if let m = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? Packet {
+                            self.receive(m)
+                        }
                     }
                 }
-            } catch { if self?.socket === ws { self?.fail("Bağlantı kesildi. Oda kodunu kontrol et.") } }
+            } catch {
+                if let self, self.socket === ws, !Task.isCancelled {
+                    self.handleSocketDrop()
+                }
+            }
+        }
+    }
+
+    private func handleSocketDrop() {
+        guard state != nil else { return }
+        if !admitted {
+            fail("Bağlantı kesildi. Oda kodunu kontrol et.")
+            return
+        }
+        closeSocket()
+        let delays: [UInt64] = [1, 2, 3, 4, 5]
+        guard reconnectAttempts < delays.count else {
+            fail("Bağlantı yeniden kurulamadı.")
+            return
+        }
+        let waitSeconds = delays[reconnectAttempts]
+        reconnectAttempts += 1
+        game.reconnecting = true
+        game.message = "Bağlantı koptu, yeniden bağlanılıyor…"
+        reconnectTask?.cancel()
+        reconnectTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: waitSeconds * 1_000_000_000)
+            guard let self, !Task.isCancelled, self.state != nil else { return }
+            self.connectSocket(isReconnect: true)
+        }
+    }
+
+    func handleForeground() {
+        guard state != nil, admitted else { return }
+        if socket == nil || game.reconnecting {
+            reconnectTask?.cancel()
+            reconnectTask = nil
+            connectSocket(isReconnect: true)
+            return
+        }
+        if Date().timeIntervalSince(lastSeen) > 10, let ws = socket {
+            Task { [weak self] in
+                do { try await ws.send(.string("ping")) }
+                catch { if self?.socket === ws { self?.handleSocketDrop() } }
+            }
         }
     }
 
@@ -129,9 +293,9 @@ import Foundation
         let previous = writer
         writer = Task { [weak self] in
             await previous?.value
-            guard self?.socket === ws else { return }
+            guard let self, self.socket === ws, !Task.isCancelled else { return }
             do { try await ws.send(.string(String(decoding: bytes, as: UTF8.self))) }
-            catch { if self?.socket === ws { self?.fail("Mesaj gönderilemedi.") } }
+            catch { if self.socket === ws { self.handleSocketDrop() } }
         }
     }
 
@@ -146,16 +310,39 @@ import Foundation
         let id = m["id"] as? String ?? ""
         switch m["type"] as? String {
         case "ready":
-            Audio.play("sayfa")
-            if game.host { game.page = 1; game.message = "" }
-            else { post(["type":"join","name":game.name,"avatar":game.avatar]) }
-        case "error": fail("Odaya erişilemedi. Yeni bir kod dene.")
+            let wasAdmitted = admitted
+            if game.host {
+                admitted = true
+                reconnectAttempts = 0
+                game.reconnecting = false
+                if !wasAdmitted {
+                    Audio.play("sayfa")
+                    game.page = 1
+                    game.message = ""
+                } else {
+                    game.message = ""
+                    let staleNames = Array(peers.values)
+                    peers.removeAll()
+                    for guestName in staleNames {
+                        scheduleDisconnectGrace(for: guestName)
+                    }
+                }
+            } else {
+                if !wasAdmitted { Audio.play("sayfa") }
+                post(["type":"join","name":game.name,"avatar":game.avatar])
+            }
+        case "error":
+            let errorType = m["errorType"] as? String ?? ""
+            if errorType == "peer-unavailable" {
+                fail("Oda bulunamadı. Oda kodunu kontrol et.")
+            } else if errorType == "unavailable-id" {
+                fail("Oda kodu kullanımda. Yeni bir kod dene.")
+            } else {
+                fail("Odaya erişilemedi. Yeni bir kod dene.")
+            }
         case "leave":
             if game.host, let name = peers.removeValue(forKey:id) {
-                game.players.removeAll { $0 == name }
-                game.avatars[name] = nil
-                post(snapshot("players"))
-                advance()
+                scheduleDisconnectGrace(for: name)
             }
         case "data":
             guard let d = m["data"] as? Packet, let kind = d["type"] as? String else { return }
@@ -164,12 +351,90 @@ import Foundation
         }
     }
 
+    private func scheduleDisconnectGrace(for name: String) {
+        guard game.host, name != game.name, game.players.contains(name) else { return }
+        disconnectedPeers[name]?.cancel()
+        let graceSeconds: UInt64 = game.page == 1 ? 15 : 60
+        disconnectedPeers[name] = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: graceSeconds * 1_000_000_000)
+            guard let self, !Task.isCancelled, self.state != nil else { return }
+            self.disconnectedPeers[name] = nil
+            guard !self.peers.values.contains(name) else { return }
+            self.removePlayerNow(name)
+        }
+    }
+
+    private func removePlayerNow(_ name: String) {
+        disconnectedPeers[name]?.cancel()
+        disconnectedPeers[name] = nil
+        game.players.removeAll { $0 == name }
+        game.avatars[name] = nil
+        game.answers[name] = nil
+        done.remove(name)
+        game.completed[name] = nil
+        post(snapshot("players"))
+        advance()
+    }
+
     private func snapshot(_ kind: String) -> Packet {
         ["type":kind,"round":game.round,"players":game.players,"cats":game.cats,
          "roomId":game.code,"letter":game.letter,"duration":game.duration,
          "wheel":game.wheel ? "on" : "off","letters":game.letters,
          "playerLimit":game.limit,"avatars":game.avatars,
          "totalRounds":game.rounds,"scores":game.scores,"bots":[String]()]
+    }
+
+    private func currentPhaseName() -> String {
+        switch game.page {
+        case 2, 9: return "round"
+        case 6: return "waiting-players"
+        case 3, 7: return "voting"
+        case 4, 8: return "results"
+        default: return "lobby"
+        }
+    }
+
+    private func remainingSeconds() -> Int {
+        let delta = deadline.timeIntervalSinceNow
+        guard delta.isFinite, delta > 0 else { return 0 }
+        return min(game.duration, max(0, Int(min(Double(game.duration), ceil(delta)))))
+    }
+
+    private func sendCurrentPhase(to id: String, force: Bool, remote: Packet? = nil) {
+        guard game.host, let playerName = peers[id] else { return }
+        let remoteRound = intValue(remote?["round"], in: 1...1000)
+        let remotePhase = remote?["phase"] as? String
+        let remoteSubmitted = boolValue(remote?["submitted"])
+
+        if [2, 6, 9].contains(game.page) && !game.letter.isEmpty {
+            let needsRound = remoteRound != game.round || !["round", "waiting-players"].contains(remotePhase ?? "")
+            let isSubmitted = game.answers[playerName] != nil
+            if force || needsRound || remoteSubmitted != isSubmitted {
+                let remaining = game.page == 9 ? game.seconds : remainingSeconds()
+                var sync = snapshot("roundSync")
+                sync["remaining"] = remaining
+                sync["answers"] = game.answers.mapValues { rows($0) }
+                sync["submitted"] = game.answers.mapValues { _ in true }
+                post(sync, to: id)
+            }
+        } else if [3, 7].contains(game.page) {
+            if force || remoteRound != game.round || remotePhase != "voting" {
+                var ready = snapshot("answersReady")
+                ready["answers"] = game.answers.mapValues { rows($0) }
+                ready["submitted"] = Dictionary(uniqueKeysWithValues: game.players.map { ($0, true) })
+                ready["votes"] = game.serializedVotes()
+                ready["votingDone"] = completed()
+                post(ready, to: id)
+            }
+        } else if game.page == 4 {
+            if force || remoteRound != game.round || remotePhase != "results" {
+                post(resultPacket(), to: id)
+            }
+        } else if game.page == 8 {
+            if force || remoteRound != game.round || remotePhase != "results" {
+                post(snapshot("gameFinished"), to: id)
+            }
+        }
     }
 
     private func rows(_ words: [String]) -> [[String:String]] {
@@ -189,45 +454,67 @@ import Foundation
     private func fromGuest(_ id: String, _ kind: String, _ d: Packet) {
         guard !id.isEmpty else { return }
         if kind == "join" {
-            if game.page != 1 || peers.count >= game.limit - 1 {
+            guard peers[id] == nil,
+                  let base = (d["name"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  safe(base) else {
+                send(["type":"close","id":id]); return
+            }
+            guard let admission = game.admitGuestName(base, disconnected: Set(disconnectedPeers.keys)) else {
                 send(["type":"data","id":id,"data":["type":"roomFull","limit":game.limit]])
                 send(["type":"close","id":id])
                 return
             }
-            guard peers[id] == nil,
-                  let base = d["name"] as? String, safe(base) else {
-                send(["type":"close","id":id]); return
+            let name = admission.name
+            if admission.isReconnect {
+                disconnectedPeers[name]?.cancel()
+                disconnectedPeers[name] = nil
+                peers[id] = name
+                if let av = intValue(d["avatar"], in: 0...7) { game.avatars[name] = av }
+                post(snapshot("roomState"), to: id)
+                post(snapshot("players"))
+                sendCurrentPhase(to: id, force: true)
+            } else {
+                peers[id] = name
+                game.players.append(name)
+                game.avatars[name] = intValue(d["avatar"], in: 0...7) ?? 0
+                Audio.play("katil")
+                if name != base { post(["type":"nameAssigned","name":name], to: id) }
+                post(snapshot("roomState"), to: id)
+                post(snapshot("players"))
             }
-            var name = String(base.prefix(20))
-            while game.players.contains(name) { name += "2" }
-            peers[id] = name
-            game.players.append(name)
-            game.avatars[name] = min(7,max(0,d["avatar"] as? Int ?? 0))
-            Audio.play("katil")
-            if name != base { post(["type":"nameAssigned","name":name],to:id) }
-            post(snapshot("roomState"),to:id)
-            post(snapshot("players"))
             return
         }
         // Never use a client-supplied voter or player to select another player's state.
         guard let p = peers[id] else { return }
-        if kind == "leave" { kick(p); advance(); return }
+        if kind == "pong" { sendCurrentPhase(to: id, force: false, remote: d); return }
+        if kind == "leave" {
+            peers[id] = nil
+            removePlayerNow(p)
+            return
+        }
         if kind == "reaction", let emoji = d["emoji"] as? String {
-            reaction(p, String(emoji.prefix(2)),d["text"] as? String ?? ""); return
+            reaction(p, String(emoji.prefix(2)), d["text"] as? String ?? ""); return
         }
         if kind == "requestRematch" && game.page == 8 { game.message = p + " rövanş istiyor."; return }
-        guard d["round"] as? Int == game.round else { return }
-        if kind == "rushCountdown" { rush(p); return }
-        if kind == "answers", [2,6].contains(game.page), game.answers[p] == nil,
-           let all = d["answers"] as? [String:[[String:String]]], let a = all[p] {
-            game.answers[p] = values(a)
-            post(["type":"answerAck","player":p,"round":game.round],to:id)
+        guard intValue(d["round"], in: 1...1000) == game.round else { return }
+        if kind == "rushCountdown" {
+            let rem = d["remaining"] == nil ? 15 : intValue(d["remaining"], in: 1...600)
+            guard let rem else { return }
+            rush(p, remaining: rem)
+            return
+        }
+        if kind == "answers", [2,6,9].contains(game.page), game.answers[p] == nil,
+           let all = parseAllAnswers(d["answers"]), let a = all[p] {
+            game.answers[p] = a
+            post(["type":"answerAck","player":p,"round":game.round,"submitted":game.answers.mapValues { _ in true }], to: id)
             post(["type":"submissionStatus","round":game.round,"submitted":game.answers.mapValues { _ in true }])
             advance()
         } else if [3,7].contains(game.page), !done.contains(p) {
-            if kind == "vote", let owner = d["owner"] as? String, game.players.contains(owner),
+            if kind == "vote",
+               let owner = (d["owner"] as? String) ?? (d["answer"] as? String),
+               game.players.contains(owner),
                let cat = d["cat"] as? String, let i = game.cats.firstIndex(of:cat),
-               let yes = d["correct"] as? Bool {
+               let yes = boolValue(d["correct"]) {
                 record(p,owner,i,yes)
             } else if kind == "votingDone" {
                 done.insert(p)
@@ -241,84 +528,172 @@ import Foundation
     private func fromHost(_ kind: String, _ d: Packet) {
         if kind == "returnMenu" { fail("Oda sahibi ayrıldı."); return }
         if kind == "rematch" {
+            timer?.cancel()
+            timer = nil
             game.resetMatch()
+            game.reconnecting = false
             game.message = "Rövanş başlıyor…"
             return
         }
-        let round = d["round"] as? Int ?? game.round
+        let round: Int
+        if let rawRound = d["round"] {
+            guard let parsedRound = intValue(rawRound, in: 1...1000) else { return }
+            round = parsedRound
+        } else {
+            round = game.round
+        }
         guard round >= game.round else { return }
-        if let list = d["players"] as? [String], list.count <= 32, Set(list).count == list.count,
-           list.contains(game.name) {
-            if list.count > game.players.count { Audio.play("katil") }
-            game.players = list
+
+        if kind == "nameAssigned", let assigned = d["name"] as? String, !assigned.isEmpty {
+            game.name = assigned
+            return
         }
-        if let avatars = d["avatars"] as? [String:Int] { game.avatars = avatars }
-        if let bots = d["bots"] as? [Packet] {
-            for b in bots.prefix(10) {
-                if let name = b["name"] as? String, !game.players.contains(name) {
-                    game.players.append(name)
-                    game.avatars[name] = b["avatar"] as? Int ?? 0
-                }
-            }
-        }
+
+        let joinedMore = game.mergeRoster(
+            humans: d["players"] as? [String],
+            avatarMap: parseAvatars(d["avatars"]),
+            botList: parseBots(d["bots"])
+        )
+        if joinedMore && admitted { Audio.play("katil") }
+
         if ["roomState","gameSettings","start","roundStart","roundSync"].contains(kind) {
-            if let n = d["duration"] as? Int, (1...600).contains(n) { game.duration = n }
-            if let n = d["playerLimit"] as? Int, (2...10).contains(n) { game.limit = n }
-            if let n = d["totalRounds"] as? Int, (1...100).contains(n) { game.rounds = n }
+            if let n = intValue(d["duration"], in: 1...600) { game.duration = n }
+            if let n = intValue(d["playerLimit"], in: 2...10) { game.limit = n }
+            if let n = intValue(d["totalRounds"], in: 1...100) { game.rounds = n }
             if let pool = d["letters"] as? [String], !pool.isEmpty { game.letters = alphabet.filter { pool.contains($0) } }
             if let w = d["wheel"] as? String { game.wheel = w != "off" }
         }
         switch kind {
-        case "reaction": reaction(d["sender"] as? String ?? "",d["emoji"] as? String ?? "",d["text"] as? String ?? "")
-        case "rushCountdown": rush(d["sender"] as? String ?? "")
+        case "reaction": reaction(d["sender"] as? String ?? "", d["emoji"] as? String ?? "", d["text"] as? String ?? "")
+        case "rushCountdown":
+            let rem = d["remaining"] == nil ? 15 : intValue(d["remaining"], in: 1...600)
+            guard let rem else { return }
+            rush(d["sender"] as? String ?? "", remaining: rem)
         case "roundPreparing": game.message = "Yeni tur hazırlanıyor…"
         case "ping":
-            let phases = [1:"lobby",2:"round",9:"round",6:"waiting-players",3:"voting",7:"voting",4:"results",8:"results"]
-            post(["type":"pong","round":game.round,"phase":phases[game.page] ?? "lobby","submitted":game.page == 6])
+            post(["type":"pong","round":game.round,"phase":currentPhaseName(),"submitted":game.page == 6])
         case "voteUpdate":
-            if let voter = d["voter"] as? String, let owner = d["owner"] as? String,
+            if let voter = d["voter"] as? String,
+               let owner = (d["owner"] as? String) ?? (d["answer"] as? String),
                let cat = d["cat"] as? String, let i = game.cats.firstIndex(of:cat),
-               let yes = d["correct"] as? Bool, game.players.contains(voter), game.players.contains(owner) {
+               let yes = boolValue(d["correct"]), game.players.contains(voter), game.players.contains(owner) {
                 game.remote[voter,default:[:]][owner,default:[:]][i] = yes
+                if voter == game.name { game.votes[owner,default:[:]][i] = yes }
             }
-        case "answers","submissionStatus":
-            if round == game.round, [2,6,9].contains(game.page), let submitted = d["submitted"] as? [String:Bool] {
-                game.completed = submitted
+        case "answers","submissionStatus","answerAck":
+            if round == game.round, [2,6,9].contains(game.page) {
+                if let submitted = parseBools(d["submitted"]) {
+                    game.completed = submitted
+                    if submitted[game.name] == true { game.confirmSubmission(round: round) }
+                }
+                if kind == "answerAck", (d["player"] as? String) == game.name {
+                    game.confirmSubmission(round: round)
+                }
             }
         case "votingProgress":
-            if let finished = d["votingDone"] as? [String:Bool] { game.completed = finished }
-        case "nameAssigned": if let name = d["name"] as? String { game.name = name }
-        case "kicked","roomFull": fail("Odaya katılamadın.")
+            if let finished = parseBools(d["votingDone"]) { game.completed = finished }
+        case "kicked": fail("Oda sahibi tarafından odadan çıkarıldın.")
+        case "roomFull": fail("Oda dolu veya oyun başlamış.")
         case "roomState":
             guard d["roomId"] as? String == game.code else { fail("Oda kodu eşleşmedi."); return }
-            game.page = 1
+            admitted = true
+            reconnectAttempts = 0
+            game.reconnecting = false
             game.message = ""
-            if let scores = d["scores"] as? [String:Double] { game.scores = scores }
-            fallthrough
+            if game.page == 5 { game.page = 1 }
+            if let scores = parseNumbers(d["scores"]) { game.scores = scores }
+            if game.page == 1, let cats = d["cats"] as? [String], (1...24).contains(cats.count) { game.cats = cats }
         case "gameSettings","start":
             if game.page == 1, let cats = d["cats"] as? [String], (1...24).contains(cats.count) { game.cats = cats }
         case "roundStart","roundSync":
-            guard round > game.round || game.page == 1,
-                  let letter = d["letter"] as? String, letter.count == 1 else { return }
+            guard let letter = d["letter"] as? String, letter.count == 1 else { return }
+            let remaining: Int
+            if let rawRem = d["remaining"] {
+                guard let parsedRem = intValue(rawRem, in: 0...600) else { return }
+                remaining = parsedRem
+            } else {
+                remaining = game.duration
+            }
+            let submitted = parseBools(d["submitted"]) ?? [:]
+            if kind == "roundSync" {
+                let outcome = game.applyRoundSync(
+                    round: round,
+                    letter: letter,
+                    remaining: remaining,
+                    cats: d["cats"] as? [String],
+                    remoteAnswers: parseAllAnswers(d["answers"]),
+                    submitted: submitted
+                )
+                switch outcome {
+                case .ignored:
+                    return
+                case .waitConfirmed:
+                    timer?.cancel()
+                    timer = nil
+                    return
+                case .replaySubmission(let pending, let rem):
+                    deadline = Date().addingTimeInterval(Double(rem))
+                    post(["type":"answers","round":pending.round,"from":game.name,"answers":[game.name:rows(pending.words)],"submitted":[game.name:true],"players":game.players])
+                    return
+                case .preserveDraft(let rem):
+                    if rem == 0 {
+                        timer?.cancel()
+                        timer = nil
+                        submit()
+                    } else {
+                        deadline = Date().addingTimeInterval(Double(rem))
+                        if timer == nil { startCountdownTimer(count: game.cats.count) }
+                    }
+                    return
+                case .startFresh(let rem):
+                    if rem == 0 {
+                        timer?.cancel()
+                        timer = nil
+                        submit()
+                    } else {
+                        Audio.play("harf")
+                        deadline = Date().addingTimeInterval(Double(rem))
+                        startCountdownTimer(count: game.cats.count)
+                    }
+                    return
+                }
+            }
+            guard round > game.round || game.page == 1 else { return }
             if let cats = d["cats"] as? [String], (1...24).contains(cats.count) { game.cats = cats }
             game.letter = letter
             game.round = round
-            begin(d["remaining"] as? Int ?? game.duration, spin:kind == "roundStart" && game.wheel)
+            begin(max(1, remaining), spin: game.wheel)
         case "answersReady":
-            guard [1,2,6,9].contains(game.page), let a = d["answers"] as? [String:[[String:String]]] else { return }
+            guard [1,2,3,6,7,9].contains(game.page), let parsed = parseAllAnswers(d["answers"]) else { return }
             timer?.cancel()
+            timer = nil
+            game.pendingSubmission = nil
             game.round = round
-            if let letter = d["letter"] as? String { game.letter = letter }
+            if let letter = d["letter"] as? String, !letter.isEmpty { game.letter = letter }
             if let cats = d["cats"] as? [String], (1...24).contains(cats.count) { game.cats = cats }
-            game.answers = a.mapValues { values($0) }
-            openVoting()
+            game.answers = parsed
+            game.votes = [:]
+            game.remote = [:]
+            if let rawVotes = d["votes"] as? [String: String] {
+                game.applyRemoteVotes(rawVotes)
+            }
+            let finishedMap = parseBools(d["votingDone"]) ?? [:]
+            game.completed = finishedMap
+            if finishedMap[game.name] == true {
+                game.page = 7
+                game.message = "Diğer oylar bekleniyor…"
+            } else {
+                openVoting(preserveCompleted: true)
+            }
         case "votingResult","gameFinished":
             game.round = round
+            game.pendingSubmission = nil
             timer?.cancel()
-            if let s = d["scores"] as? [String:Double] { game.scores = s }
+            timer = nil
+            if let s = parseNumbers(d["scores"]) { game.scores = s }
             game.message = kind == "gameFinished" ? "" : "Oda sahibi bekleniyor."
             game.page = kind == "gameFinished" ? 8 : 4
-            if let gains = d["gains"] as? [String:Double] { game.gains = gains }
+            if let gains = parseNumbers(d["gains"]) { game.gains = gains }
             if let details = d["details"] as? [Packet] { readDetails(details) }
             Audio.play("puan")
         default: break
@@ -363,9 +738,7 @@ import Foundation
         post(["type":"kicked","target":name],to:id)
         send(["type":"close","id":id])
         peers[id] = nil
-        game.players.removeAll { $0 == name }
-        game.avatars[name] = nil
-        post(snapshot("players"))
+        removePlayerNow(name)
     }
 
     func react(_ emoji:String,_ text:String = "") { reaction(game.name,emoji,text) }
@@ -413,55 +786,75 @@ import Foundation
         begin(game.duration,spin:game.wheel)
     }
 
-    private func rush(_ sender:String) {
-        guard [2,6].contains(game.page) && game.seconds > 15 else { return }
-        deadline = min(deadline,Date().addingTimeInterval(15))
-        game.seconds = 15
-        if sender != game.name { game.message = sender + " bitirdi! Son 15 saniye!" }
+    private func rush(_ sender:String, remaining: Int = 15) {
+        guard game.applyRush(remaining: remaining) else { return }
+        let target = game.seconds
+        deadline = min(deadline, Date().addingTimeInterval(Double(target)))
+        if sender != game.name { game.message = sender + " bitirdi! Son \(target) saniye!" }
         Audio.play("dur")
         if game.host || sender == game.name {
-            post(["type":"rushCountdown","sender":sender,"round":game.round,"remaining":15])
+            post(["type":"rushCountdown","sender":sender,"round":game.round,"remaining":target])
         }
     }
 
     private func begin(_ seconds: Int, spin:Bool) {
         timer?.cancel()
+        timer = nil
         done.removeAll()
         let count = game.cats.count
         game.prepare(seconds,spin:spin)
-        timer = Task { [weak self] in
-            guard let self, !Task.isCancelled, self.socket != nil else { return }
-            if spin {
-                let start = Date()
-                while Date().timeIntervalSince(start) < 4.6 {
+        if spin {
+            timer = Task { [weak self] in
+                guard let self, !Task.isCancelled, self.state != nil else { return }
+                let totalTicks = 42
+                for tick in 0..<totalTicks {
                     guard !Task.isCancelled else { return }
-                    self.game.wheelLetter = self.game.letters.randomElement() ?? ""
-                    Audio.play("cark")
-                    try? await Task.sleep(nanoseconds:110_000_000)
-                }
-                guard !Task.isCancelled else { return }
-            }
-            self.game.page = 2
-            Audio.play("harf")
-            self.deadline = Date().addingTimeInterval(Double(self.game.seconds))
-            while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: 500_000_000)
-                guard !Task.isCancelled else { return }
-                let left = max(0,Int(ceil(self.deadline.timeIntervalSinceNow)))
-                if left < self.game.seconds && left <= 10 { Audio.play("saat") }
-                self.game.seconds = left
-                if self.game.seconds == 0 {
-                    if self.game.page == 2 { self.submit() }
-                    if !Task.isCancelled && self.game.host {
-                        try? await Task.sleep(nanoseconds: 3_000_000_000)
-                        guard !Task.isCancelled, self.game.page == 6 else { return }
-                        for p in self.game.players where self.game.answers[p] == nil {
-                            self.game.answers[p] = Array(repeating:"",count:count)
-                        }
-                        self.advance()
+                    if tick >= totalTicks - 3 {
+                        self.game.wheelLetter = self.game.letter
+                    } else {
+                        self.game.wheelLetter = self.game.letters.randomElement() ?? self.game.letter
                     }
-                    return
+                    Audio.play("cark")
+                    try? await Task.sleep(nanoseconds: 110_000_000)
                 }
+                guard !Task.isCancelled else { return }
+                self.game.page = 2
+                Audio.play("harf")
+                self.deadline = Date().addingTimeInterval(Double(self.game.seconds))
+                await self.runCountdownLoop(count: count)
+            }
+        } else {
+            Audio.play("harf")
+            deadline = Date().addingTimeInterval(Double(game.seconds))
+            startCountdownTimer(count: count)
+        }
+    }
+
+    private func startCountdownTimer(count: Int) {
+        timer?.cancel()
+        timer = Task { [weak self] in
+            await self?.runCountdownLoop(count: count)
+        }
+    }
+
+    private func runCountdownLoop(count: Int) async {
+        while !Task.isCancelled {
+            try? await Task.sleep(nanoseconds: 500_000_000)
+            guard !Task.isCancelled, state != nil else { return }
+            let left = remainingSeconds()
+            if left < game.seconds && left <= 10 { Audio.play("saat") }
+            game.seconds = left
+            if game.seconds == 0 {
+                if game.page == 2 { submit() }
+                if !Task.isCancelled && game.host {
+                    try? await Task.sleep(nanoseconds: 3_000_000_000)
+                    guard !Task.isCancelled, game.page == 6 else { return }
+                    for p in game.players where game.answers[p] == nil {
+                        game.answers[p] = Array(repeating:"", count:count)
+                    }
+                    advance()
+                }
+                return
             }
         }
     }
@@ -472,17 +865,19 @@ import Foundation
         let words = game.entries.map { cleanAnswer($0) }
         Audio.play("gonder")
         if game.seconds > 15 { rush(p) }
-        game.answers[p] = words
-        game.page = 6
-        game.message = "Cevaplar gönderildi. Diğer oyuncular bekleniyor…"
         if game.host {
+            game.answers[p] = words
+            game.page = 6
+            game.message = "Cevaplar gönderildi. Diğer oyuncular bekleniyor…"
             var data = snapshot("answers")
             data["answers"] = game.answers.mapValues { rows($0) }
             data["submitted"] = game.answers.mapValues { _ in true }
             post(data)
             advance()
+        } else {
+            game.markSubmittedLocally(words)
+            post(["type":"answers","round":game.round,"from":p,"answers":[p:rows(words)],"submitted":[p:true],"players":game.players])
         }
-        else { post(["type":"answers","round":game.round,"from":p,"answers":[p:rows(words)],"submitted":[p:true],"players":game.players]) }
     }
 
     private func record(_ voter:String,_ owner:String,_ i:Int,_ yes:Bool) {
@@ -499,11 +894,10 @@ import Foundation
         record(game.name,owner,i,yes)
     }
 
-    private func openVoting() {
-        game.completed = [:]
+    private func openVoting(preserveCompleted: Bool = false) {
+        if !preserveCompleted { game.completed = [:] }
         game.page = 3
         game.message = ""
-
     }
 
     private func completed() -> [String:Bool] {
@@ -532,9 +926,12 @@ import Foundation
     private func advance() {
         if game.page == 6 && game.players.allSatisfy({ game.answers[$0] != nil }) {
             timer?.cancel()
+            timer = nil
             var data = snapshot("answersReady")
             data["answers"] = game.answers.mapValues { rows($0) }
             data["submitted"] = Dictionary(uniqueKeysWithValues:game.players.map { ($0,true) })
+            data["votes"] = game.serializedVotes()
+            data["votingDone"] = completed()
             post(data)
             openVoting()
         } else if game.page == 7 && game.players.allSatisfy({ done.contains($0) }) {
@@ -545,23 +942,28 @@ import Foundation
     private func readDetails(_ records:[Packet]) {
         game.details = records.map { row in
             Detail(owner:row["owner"] as? String ?? "",cat:row["cat"] as? String ?? "",
-                   word:row["answer"] as? String ?? "",yes:row["yes"] as? Int ?? 0,
-                   no:row["no"] as? Int ?? 0,points:row["points"] as? Double ?? 0,duplicates:row["duplicateCount"] as? Int ?? 0)
+                   word:row["answer"] as? String ?? "",yes:intValue(row["yes"], in: 0...1000) ?? 0,
+                   no:intValue(row["no"], in: 0...1000) ?? 0,points:doubleValue(row["points"], in: 0...1000) ?? 0,
+                   duplicates:intValue(row["duplicateCount"], in: 0...1000) ?? 0)
         }
+    }
+
+    private func resultPacket() -> Packet {
+        var result = snapshot("votingResult")
+        let details:[Packet] = game.details.map { d in
+            ["owner":d.owner,"cat":d.cat,"answer":d.word.isEmpty ? "Cevap yok" : d.word,"yes":d.yes,"no":d.no,
+             "points":d.points,"approved":d.points > 0,"duplicateCount":d.duplicates]
+        }
+        result["details"] = details
+        result["gains"] = game.gains
+        return result
     }
 
     private func score() {
         game.settle()
         guard game.page == 4 else { return }
         Audio.play("puan")
-        var result = snapshot("votingResult")
-        let details:[Packet] = game.details.map { d in
-            ["owner":d.owner,"cat":d.cat,"answer":d.word,"yes":d.yes,"no":d.no,
-             "points":d.points,"approved":d.points > 0,"duplicateCount":d.duplicates]
-        }
-        result["details"] = details
-        result["gains"] = game.gains
-        post(result)
+        post(resultPacket())
     }
 }
 #endif

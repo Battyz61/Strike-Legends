@@ -1,5 +1,144 @@
+#if canImport(Foundation)
+import Foundation
+#endif
+#if canImport(CoreFoundation) && (os(iOS) || os(macOS) || os(tvOS) || os(watchOS) || os(visionOS))
+import CoreFoundation
+#endif
+
 let categories = ["İsim","Hayvan","Şehir","Eşya","Bitki","Ülke","Ünlü","Meslek","Dizi/Film","Sanatçı","Futbolcu","Yemek malzemesi","3 harfli kelime","8 harfli kelime","Şarkı","Erkek ismi","Renk","Yabancı isim","Makyaj malzemesi","Yiyecek","Tatlı"]
 let alphabet = "ABCÇDEFGHİIJKLMNOÖPRSŞTUÜVYZ".map { String($0) }
+
+enum WireValue {
+    private static func isBoolObject(_ raw: Any) -> Bool {
+        if type(of: raw) == Bool.self { return true }
+        #if canImport(Foundation)
+        if let num = raw as? NSNumber {
+            #if canImport(CoreFoundation) && (os(iOS) || os(macOS) || os(tvOS) || os(watchOS) || os(visionOS))
+            if CFGetTypeID(num) == CFBooleanGetTypeID() { return true }
+            #endif
+            return type(of: num) == type(of: NSNumber(value: true))
+        }
+        #endif
+        return false
+    }
+
+    static func bool(_ raw: Any?) -> Bool? {
+        guard let raw else { return nil }
+        if type(of: raw) == Bool.self, let value = raw as? Bool { return value }
+        #if canImport(Foundation)
+        if let num = raw as? NSNumber, isBoolObject(num) {
+            return num.boolValue
+        }
+        #endif
+        return nil
+    }
+
+    static func int(_ raw: Any?, in range: ClosedRange<Int>? = nil) -> Int? {
+        guard let raw, !isBoolObject(raw) else { return nil }
+        let rawType = type(of: raw)
+        let parsed: Int?
+        if rawType == Int.self, let v = raw as? Int {
+            parsed = v
+        } else if rawType == Int64.self, let v = raw as? Int64 {
+            parsed = Int(exactly: v)
+        } else if rawType == Int32.self, let v = raw as? Int32 {
+            parsed = Int(exactly: v)
+        } else if rawType == UInt64.self, let v = raw as? UInt64 {
+            parsed = Int(exactly: v)
+        } else if rawType == UInt.self, let v = raw as? UInt {
+            parsed = Int(exactly: v)
+        } else if rawType == Double.self, let v = raw as? Double {
+            parsed = v.isFinite ? Int(exactly: v) : nil
+        } else if rawType == Float.self, let v = raw as? Float {
+            parsed = v.isFinite ? Int(exactly: Double(v)) : nil
+        } else {
+            #if canImport(Foundation)
+            if let num = raw as? NSNumber {
+                let code = String(cString: num.objCType)
+                switch code {
+                case "f", "d":
+                    let d = num.doubleValue
+                    parsed = d.isFinite ? Int(exactly: d) : nil
+                case "C", "S", "I", "L", "Q":
+                    parsed = Int(exactly: num.uint64Value)
+                case "c", "s", "i", "l", "q":
+                    parsed = Int(exactly: num.int64Value)
+                default:
+                    let d = num.doubleValue
+                    parsed = d.isFinite ? Int(exactly: d) : nil
+                }
+            } else {
+                parsed = nil
+            }
+            #else
+            parsed = nil
+            #endif
+        }
+        guard let value = parsed else { return nil }
+        if let range, !range.contains(value) { return nil }
+        return value
+    }
+
+    static func double(_ raw: Any?, in range: ClosedRange<Double>? = nil) -> Double? {
+        guard let raw, !isBoolObject(raw) else { return nil }
+        let rawType = type(of: raw)
+        let parsed: Double?
+        if rawType == Double.self, let v = raw as? Double {
+            parsed = v.isFinite ? v : nil
+        } else if rawType == Float.self, let v = raw as? Float {
+            let d = Double(v)
+            parsed = d.isFinite ? d : nil
+        } else if rawType == Int.self, let v = raw as? Int {
+            parsed = Double(v)
+        } else if rawType == Int64.self, let v = raw as? Int64 {
+            parsed = Double(v)
+        } else if rawType == UInt64.self, let v = raw as? UInt64 {
+            parsed = Double(v)
+        } else {
+            #if canImport(Foundation)
+            if let num = raw as? NSNumber {
+                let d = num.doubleValue
+                parsed = d.isFinite ? d : nil
+            } else {
+                parsed = nil
+            }
+            #else
+            parsed = nil
+            #endif
+        }
+        guard let value = parsed else { return nil }
+        if let range, !range.contains(value) { return nil }
+        return value
+    }
+}
+
+enum NotebookGrid {
+    static let defaultSpacing: Double = 32
+    static let minHeight: Double = 864
+    static let maxHeight: Double = 4096
+
+    static func lineOffsets(height: Double, spacing: Double = defaultSpacing) -> [Double] {
+        let step = spacing.isFinite && spacing >= 8 ? spacing : defaultSpacing
+        let raw = height.isFinite && height > 0 ? height : minHeight
+        let clamped = min(maxHeight, max(minHeight, raw))
+        let count = max(1, Int(clamped / step))
+        return (1...count).map { Double($0) * step }
+    }
+}
+
+struct PendingSubmission: Equatable {
+    var round: Int
+    var letter: String
+    var words: [String]
+}
+
+enum RoundSyncOutcome: Equatable {
+    case ignored
+    case waitConfirmed(remaining: Int)
+    case replaySubmission(PendingSubmission, remaining: Int)
+    case preserveDraft(remaining: Int)
+    case startFresh(remaining: Int)
+}
 
 struct Detail {
     var owner: String
@@ -22,10 +161,12 @@ struct Match {
     var info = [String:String]()
     var message = ""
     var players = [String]()
+    var bots = [String]()
     var cats = Array(categories.prefix(6))
     var letters = alphabet
     var entries = [String]()
     var answers = [String:[String]]()
+    var pendingSubmission: PendingSubmission? = nil
     var votes = [String:[Int:Bool]]()
     var scores = [String:Double]()
     var gains = [String:Double]()
@@ -33,6 +174,7 @@ struct Match {
     var round = 1
     var letter = ""
     var host = false
+    var reconnecting = false
     var seconds = 120
     var duration = 120
     var limit = 4
@@ -55,6 +197,7 @@ struct Match {
         details = []
         gains = [:]
         answers = [:]
+        pendingSubmission = nil
         votes = [:]
         remote = [:]
         completed = [:]
@@ -65,7 +208,174 @@ struct Match {
         message = ""
         page = spin ? 9 : 2
         self.seconds = min(600,max(1,seconds))
+    }
+    mutating func markSubmittedLocally(_ words: [String]) {
+        pendingSubmission = PendingSubmission(round: round, letter: letter, words: words)
+        answers[name] = words
+        page = 6
+        message = "Cevaplar gönderildi. Diğer oyuncular bekleniyor…"
+    }
+    mutating func confirmSubmission(round targetRound: Int) {
+        if pendingSubmission?.round == targetRound {
+            pendingSubmission = nil
+            if page == 6 {
+                message = "Cevaplar gönderildi. Diğer oyuncular bekleniyor…"
+            }
+        }
+    }
+    func shouldPreserveDraft(round targetRound: Int, letter targetLetter: String) -> Bool {
+        round == targetRound && letter == targetLetter && entries.count == cats.count && [2, 6, 9].contains(page)
+    }
+    mutating func applyRoundSync(
+        round targetRound: Int,
+        letter targetLetter: String,
+        remaining rawRemaining: Int,
+        cats newCats: [String]?,
+        remoteAnswers: [String: [String]]?,
+        submitted: [String: Bool]
+    ) -> RoundSyncOutcome {
+        guard targetRound >= round, targetLetter.count == 1 else { return .ignored }
+        if targetRound == round && [3, 4, 7, 8].contains(page) { return .ignored }
 
+        // Capture local pending state BEFORE overwriting answers or categories.
+        let matchingPending: PendingSubmission? = {
+            if let pending = pendingSubmission, pending.round == targetRound, pending.letter == targetLetter {
+                return pending
+            }
+            if page == 6, round == targetRound, letter == targetLetter, let saved = answers[name] {
+                return PendingSubmission(round: targetRound, letter: targetLetter, words: saved)
+            }
+            return nil
+        }()
+        let validNewCats = newCats.flatMap { (1...24).contains($0.count) ? $0 : nil }
+        let catsUnchanged = validNewCats == nil || validNewCats == cats
+        let keepDraft = shouldPreserveDraft(round: targetRound, letter: targetLetter) && catsUnchanged
+        let remaining = min(600, max(0, rawRemaining))
+
+        if let validNewCats { cats = validNewCats }
+        if let remoteAnswers { answers = remoteAnswers }
+        completed = submitted
+
+        if submitted[name] == true {
+            pendingSubmission = nil
+            if answers[name] == nil, let pending = matchingPending {
+                answers[name] = pending.words
+            }
+            round = targetRound
+            letter = targetLetter
+            seconds = remaining
+            page = 6
+            message = "Cevaplar gönderildi. Diğer oyuncular bekleniyor…"
+            return .waitConfirmed(remaining: remaining)
+        }
+
+        if let pending = matchingPending {
+            pendingSubmission = pending
+            answers[name] = pending.words
+            round = targetRound
+            letter = targetLetter
+            seconds = remaining
+            page = 6
+            message = "Cevaplar yeniden gönderiliyor…"
+            return .replaySubmission(pending, remaining: remaining)
+        }
+
+        if keepDraft {
+            pendingSubmission = nil
+            round = targetRound
+            letter = targetLetter
+            seconds = remaining
+            page = 2
+            message = ""
+            return .preserveDraft(remaining: remaining)
+        }
+
+        round = targetRound
+        letter = targetLetter
+        prepare(max(1, remaining), spin: false)
+        if remaining == 0 { seconds = 0 }
+        if let remoteAnswers { answers = remoteAnswers }
+        completed = submitted
+        return .startFresh(remaining: remaining)
+    }
+    mutating func applyRush(remaining: Int = 15) -> Bool {
+        let target = min(15, max(1, remaining))
+        guard [2, 6, 9].contains(page) && seconds > target else { return false }
+        seconds = target
+        return true
+    }
+    mutating func mergeRoster(humans: [String]?, avatarMap: [String: Int]?, botList: [(name: String, avatar: Int)]?) -> Bool {
+        let previousCount = players.count
+        if let botList {
+            bots = []
+            for bot in botList.prefix(10) where !bot.name.isEmpty && !bots.contains(bot.name) {
+                bots.append(bot.name)
+                avatars[bot.name] = min(7, max(0, bot.avatar))
+            }
+        }
+        if let humans, humans.count <= 32, Set(humans).count == humans.count, humans.contains(name) {
+            var merged = humans
+            for bot in bots where !merged.contains(bot) {
+                merged.append(bot)
+            }
+            players = merged
+        } else if botList != nil {
+            for bot in bots where !players.contains(bot) {
+                players.append(bot)
+            }
+        }
+        if let avatarMap {
+            for (player, id) in avatarMap {
+                avatars[player] = min(7, max(0, id))
+            }
+        }
+        return players.count > previousCount
+    }
+    mutating func applyRemoteVotes(_ rawVotes: [String: String]) {
+        for (compoundKey, value) in rawVotes {
+            let parts = compoundKey.split(separator: "|", maxSplits: 2, omittingEmptySubsequences: false)
+            guard parts.count == 3 else { continue }
+            let voter = String(parts[0])
+            let owner = String(parts[1])
+            let cat = String(parts[2])
+            guard players.contains(voter), players.contains(owner),
+                  let catIndex = cats.firstIndex(of: cat),
+                  !answer(owner, catIndex).isEmpty else { continue }
+            let yes = value == "yes"
+            guard yes || value == "no" else { continue }
+            remote[voter, default: [:]][owner, default: [:]][catIndex] = yes
+            if voter == name {
+                votes[owner, default: [:]][catIndex] = yes
+            }
+        }
+    }
+    func serializedVotes() -> [String: String] {
+        var out = [String: String]()
+        for (voter, byOwner) in remote {
+            for (owner, byCat) in byOwner {
+                for (catIndex, yes) in byCat where cats.indices.contains(catIndex) {
+                    out["\(voter)|\(owner)|\(cats[catIndex])"] = yes ? "yes" : "no"
+                }
+            }
+        }
+        return out
+    }
+    func admitGuestName(_ base: String, disconnected: Set<String>) -> (name: String, isReconnect: Bool)? {
+        let trimmed = String(base.prefix(18))
+        guard !trimmed.isEmpty else { return nil }
+        if disconnected.contains(trimmed), players.contains(trimmed), trimmed != name {
+            return (trimmed, true)
+        }
+        guard page == 1, players.count < limit else { return nil }
+        var assigned = trimmed
+        var suffix = 2
+        while players.contains(assigned) {
+            let tail = " \(suffix)"
+            let headLen = max(1, 18 - tail.count)
+            assigned = String(trimmed.prefix(headLen)) + tail
+            suffix += 1
+        }
+        return (assigned, false)
     }
     mutating func resetMatch() {
         prepare(duration,spin:false)
@@ -105,6 +415,7 @@ struct Match {
     }
     mutating func settle() {
         guard page == 7, host, !players.isEmpty, players.allSatisfy({ completed[$0] == true }) else { return }
+        pendingSubmission = nil
         gains = [:]
         details = []
         for i in cats.indices {
@@ -125,3 +436,4 @@ struct Match {
         message = ""
     }
 }
+

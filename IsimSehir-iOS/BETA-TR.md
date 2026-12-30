@@ -10,7 +10,7 @@
 2. Harf, kategori sırası ve süre eşleşmeli. Klavyede İleri ve Bitti’yi deneyin. Dikey ve yatay konumda son alan ile gönderme düğmesine erişebildiğinizi kontrol edin. İlk gönderimde 15 saniyeden fazla kaldıysa süre 15’e düşmeli.
 3. Bir kategoride aynı cevabı verin, birini boş bırakın. Boş satır oy gerektirmemeli. Bir oyu eksik bırakıp tamamlamayı deneyin. İki oyuncunun da kabul ettiği ortak cevap kişi başı 5 puan, benzersiz cevap 10 puan, eşit kabul ve ret 0 puan olmalı.
 4. Tur toplamlarını, final sıralamasını ve eşitliği karşılaştırın. Rövanşta puanlar sıfırlanmalı. Menüden çıkışı önce misafir, sonra oda sahibi olarak deneyin.
-5. Web oyuncusu oda kursun, uygulama katılsın. Aynı adımları tekrarlayın. Sesi kapatıp yeniden açın, yazı tipini ve efektleri kontrol edin. iPad’de bölünmüş görünümü, arka plana geçişi ve ağ kesintisini sınayın. Bağlantı koparsa otomatik devam desteklenmiyor.
+5. Web oyuncusu oda kursun, uygulama katılsın. Aynı adımları tekrarlayın. Sesi kapatıp yeniden açın, yazı tipini ve efektleri kontrol edin. iPad’de bölünmüş görünümü, arka plana geçişi ve kısa ağ kesintisini sınayın. Kısa bağlantı kopmalarında otomatik yeniden bağlanma denenir; uygulama tamamen kapatılırsa ana menüye dönülür.
 6. AI Bilgisi isteğe bağlıdır. Vazgeç isteği iptal etmeli. Gönder ile cevap, kategori ve harf Cloudflare’a, gerekirse Google Gemini’ye iletilir. GIZLILIK.md ve PRIVACY-AUDIT.md dosyalarını inceleyin.
 
 Hata bildiriminde cihaz modeli, sistem sürümü, build, rol, tur, beklenen ve görülen sonucu yazın. Ekran görüntüsünde oda kodunu ve isimleri kapatın.
