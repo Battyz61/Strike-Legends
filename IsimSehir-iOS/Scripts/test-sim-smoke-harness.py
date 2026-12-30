@@ -1,0 +1,335 @@
+#!/usr/bin/env python3
+"""Independent stdlib-only regression tests for the simulator smoke local-relay harness.
+
+Compatible with Python 3.9+ (including Apple Xcode CLT /usr/bin/python3 on macOS CI)
+with zero third-party packages.
+
+Verifies:
+1. parse-relay-ready.py rejects noise, malformed JSON, unterminated lines,
+   ready=false/non-bool, bool/float/string/out-of-range ports, and extracts
+   valid completed JSON lines in both relay and peer modes.
+2. Live local-relay-server.mjs (with merged stderr warnings) + parse-relay-ready.py
+   + HTTP GET http://127.0.0.1:<port>/ + live sim-relay-peer.mjs + guest WS flow.
+3. check-sim-smoke.sh has no silent XCTSkip fallback and verifies
+   testDebugLocalRelayRoomRoundAndVoting passed.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import base64
+import hashlib
+import importlib.util
+import json
+import os
+import pathlib
+import struct
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.request
+
+sys.dont_write_bytecode = True
+
+SCRIPTS_DIR = pathlib.Path(__file__).resolve().parent
+IOS_DIR = SCRIPTS_DIR.parent
+
+
+class LoopbackWS:
+    """Minimal stdlib RFC6455 text WebSocket client for loopback harness tests."""
+
+    def __init__(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter):
+        self.reader = reader
+        self.writer = writer
+
+    @classmethod
+    async def connect(cls, host: str, port: int, path: str, origin: str) -> LoopbackWS:
+        reader, writer = await asyncio.open_connection(host, port)
+        key = base64.b64encode(os.urandom(16)).decode("ascii")
+        req = (
+            f"GET {path} HTTP/1.1\r\n"
+            f"Host: {host}:{port}\r\n"
+            f"Upgrade: websocket\r\n"
+            f"Connection: Upgrade\r\n"
+            f"Origin: {origin}\r\n"
+            f"Sec-WebSocket-Key: {key}\r\n"
+            f"Sec-WebSocket-Version: 13\r\n\r\n"
+        )
+        writer.write(req.encode("utf-8"))
+        await writer.drain()
+        header = await reader.readuntil(b"\r\n\r\n")
+        status_line = header.split(b"\r\n", 1)[0].decode("utf-8", errors="replace")
+        if "101" not in status_line:
+            writer.close()
+            raise RuntimeError(f"WS handshake failed: {status_line}")
+        expected = base64.b64encode(
+            hashlib.sha1((key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").encode()).digest()
+        ).decode("ascii")
+        if expected.encode("ascii") not in header:
+            writer.close()
+            raise RuntimeError("Invalid Sec-WebSocket-Accept")
+        return cls(reader, writer)
+
+    async def send_json(self, obj: dict) -> None:
+        payload = json.dumps(obj, ensure_ascii=False).encode("utf-8")
+        mask = os.urandom(4)
+        length = len(payload)
+        if length < 126:
+            header = struct.pack("!BB", 0x81, 0x80 | length)
+        elif length < 65536:
+            header = struct.pack("!BBH", 0x81, 0x80 | 126, length)
+        else:
+            header = struct.pack("!BBQ", 0x81, 0x80 | 127, length)
+        masked = bytes(b ^ mask[i % 4] for i, b in enumerate(payload))
+        self.writer.write(header + mask + masked)
+        await self.writer.drain()
+
+    async def recv_text(self, timeout: float = 5.0) -> str:
+        async def _read() -> str:
+            while True:
+                b0, b1 = await self.reader.readexactly(2)
+                opcode = b0 & 0x0F
+                masked = (b1 & 0x80) != 0
+                length = b1 & 0x7F
+                if length == 126:
+                    (length,) = struct.unpack("!H", await self.reader.readexactly(2))
+                elif length == 127:
+                    (length,) = struct.unpack("!Q", await self.reader.readexactly(8))
+                mask = await self.reader.readexactly(4) if masked else b""
+                payload = await self.reader.readexactly(length)
+                if masked:
+                    payload = bytes(b ^ mask[i % 4] for i, b in enumerate(payload))
+                if opcode == 0x1:
+                    return payload.decode("utf-8")
+                if opcode == 0x9:
+                    # Reply to ping with masked pong.
+                    m = os.urandom(4)
+                    hdr = struct.pack("!BB", 0x8A, 0x80 | len(payload))
+                    self.writer.write(hdr + m + bytes(b ^ m[i % 4] for i, b in enumerate(payload)))
+                    await self.writer.drain()
+                elif opcode == 0x8:
+                    raise EOFError("WebSocket closed")
+
+        return await asyncio.wait_for(_read(), timeout=timeout)
+
+    async def close(self) -> None:
+        try:
+            self.writer.close()
+            await self.writer.wait_closed()
+        except OSError:
+            pass
+
+
+def load_module(name: str, path: pathlib.Path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    mod = importlib.util.module_from_spec(spec)
+    assert spec and spec.loader
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_parser_fixtures() -> None:
+    parser = load_module("parse_relay_ready", SCRIPTS_DIR / "parse-relay-ready.py")
+
+    bad_fixtures = [
+        "",
+        "(node:1234) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type not specified\n",
+        '{"ready":true,"port":49152}',  # unterminated trailing line (no newline)
+        '{"ready":false,"port":49152}\n',
+        '{"ready":"true","port":49152}\n',
+        '{"ready":1,"port":49152}\n',
+        '{"ready":true,"port":true}\n',
+        '{"ready":true,"port":false}\n',
+        '{"ready":true,"port":"49152"}\n',
+        '{"ready":true,"port":49152.0}\n',
+        '{"ready":true,"port":0}\n',
+        '{"ready":true,"port":-1}\n',
+        '{"ready":true,"port":65536}\n',
+        '{"ready":true}\n',
+        '["ready",49152]\n',
+        "{not json at all\n",
+    ]
+    for sample in bad_fixtures:
+        assert parser.parse_relay_port(sample) is None, f"Should reject relay fixture: {sample!r}"
+
+    noisy_valid = (
+        "(node:42) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type is not specified\n"
+        "{malformed\n"
+        '{"ready":false,"port":1234}\n'
+        '{"ready":true,"port":true}\n'
+        '{"ready":true,"port":70000}\n'
+        '{"ready":true,"port":43210,"origin":"http://127.0.0.1:43210"}\n'
+        '{"partial":'
+    )
+    assert parser.parse_relay_port(noisy_valid) == 43210
+    assert parser.parse_relay_port('{"ready":true,"port":1}\n') == 1
+    assert parser.parse_relay_port('{"ready":true,"port":65535}\n') == 65535
+
+    assert not parser.parse_peer_ready('{"peerReady":true,"roomCode":"654321"}', "654321")
+    assert not parser.parse_peer_ready('{"peerReady":false,"roomCode":"654321"}\n', "654321")
+    assert not parser.parse_peer_ready('{"peerReady":1,"roomCode":"654321"}\n', "654321")
+    assert not parser.parse_peer_ready('{"peerReady":true,"roomCode":"111111"}\n', "654321")
+    assert parser.parse_peer_ready(
+        "(node:99) Warning: noisy stderr\n"
+        '{"peerReady":true,"roomCode":"654321","hostName":"SimHost"}\n',
+        "654321",
+    )
+
+    with tempfile.NamedTemporaryFile("w", encoding="utf-8", delete=False) as tf:
+        tf.write(noisy_valid)
+        tf_path = tf.name
+    try:
+        res = subprocess.run(
+            [sys.executable, str(SCRIPTS_DIR / "parse-relay-ready.py"), "--mode", "relay", tf_path],
+            capture_output=True, text=True, check=False,
+        )
+        assert res.returncode == 0 and res.stdout.strip() == "43210", f"CLI failed: {res}"
+    finally:
+        os.unlink(tf_path)
+
+    print("PASS parser fixtures (noise, malformed, unterminated, false/bool/out-of-range, peer mode, CLI)")
+
+
+async def test_live_relay_and_peer() -> None:
+    with tempfile.TemporaryDirectory(prefix="isimsehir-harness-test.") as tmpdir:
+        relay_log = os.path.join(tmpdir, "local-relay.log")
+        peer_log = os.path.join(tmpdir, "sim-relay-peer.log")
+        room_code = "654321"
+
+        with open(relay_log, "wb") as rfh:
+            relay_proc = subprocess.Popen(
+                ["node", str(SCRIPTS_DIR / "local-relay-server.mjs")],
+                cwd=str(IOS_DIR),
+                stdout=rfh,
+                stderr=subprocess.STDOUT,
+            )
+        peer_proc = None
+        try:
+            port = None
+            for _ in range(60):
+                res = subprocess.run(
+                    [sys.executable, str(SCRIPTS_DIR / "parse-relay-ready.py"), "--mode", "relay", relay_log],
+                    capture_output=True, text=True, check=False,
+                )
+                if res.returncode == 0 and res.stdout.strip().isdigit():
+                    port = int(res.stdout.strip())
+                    break
+                if relay_proc.poll() is not None:
+                    break
+                time.sleep(0.15)
+            assert port is not None and 1 <= port <= 65535, f"Relay failed: {open(relay_log, encoding='utf-8', errors='replace').read()}"
+
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=3) as resp:
+                assert resp.status == 200
+                body = resp.read().decode("utf-8")
+                assert "Ana Menü" in body
+            print(f"PASS live local-relay-server.mjs readiness & HTTP 200 on 127.0.0.1:{port}")
+
+            peer_env = os.environ.copy()
+            peer_env.update({"RELAY_PORT": str(port), "ROOM_CODE": room_code, "HOST_NAME": "SimHost"})
+            with open(peer_log, "wb") as pfh:
+                peer_proc = subprocess.Popen(
+                    ["node", str(SCRIPTS_DIR / "sim-relay-peer.mjs")],
+                    cwd=str(IOS_DIR),
+                    env=peer_env,
+                    stdout=pfh,
+                    stderr=subprocess.STDOUT,
+                )
+            peer_ready = False
+            for _ in range(60):
+                res = subprocess.run(
+                    [sys.executable, str(SCRIPTS_DIR / "parse-relay-ready.py"), "--mode", "peer", "--room", room_code, peer_log],
+                    capture_output=True, text=True, check=False,
+                )
+                if res.returncode == 0:
+                    peer_ready = True
+                    break
+                if peer_proc.poll() is not None:
+                    break
+                time.sleep(0.15)
+            assert peer_ready, f"sim-relay-peer.mjs not ready: {open(peer_log, encoding='utf-8', errors='replace').read()}"
+
+            ws = await LoopbackWS.connect("127.0.0.1", port, f"/api/room-relay/{room_code}", f"http://127.0.0.1:{port}")
+            await ws.send_json({"type": "hello", "role": "guest", "token": "11111111-2222-3333-4444-555555555555"})
+            assert json.loads(await ws.recv_text(5))["type"] == "ready"
+            await ws.send_json({"type": "data", "data": {"type": "join", "name": "SimGuest", "avatar": 1}})
+
+            saw_round = False
+            for _ in range(10):
+                m = json.loads(await ws.recv_text(5))
+                if m.get("type") == "data" and m["data"].get("type") == "roundStart":
+                    saw_round = True
+                    assert m["data"]["letter"] == "A"
+                    break
+            assert saw_round, "Did not receive roundStart from sim-relay-peer.mjs"
+
+            await ws.send_json({
+                "type": "data",
+                "data": {
+                    "type": "answers",
+                    "round": 1,
+                    "from": "SimGuest",
+                    "answers": {"SimGuest": [{"cat": "İsim", "val": "Ali"}, {"cat": "Şehir", "val": "Ankara"}]},
+                    "submitted": {"SimGuest": True},
+                    "players": ["SimHost", "SimGuest"],
+                },
+            })
+            saw_ready = False
+            for _ in range(10):
+                m = json.loads(await ws.recv_text(5))
+                if m.get("type") == "data" and m["data"].get("type") == "answersReady":
+                    saw_ready = True
+                    break
+            assert saw_ready, "Did not receive answersReady"
+
+            for owner in ("SimHost", "SimGuest"):
+                for cat in ("İsim", "Şehir"):
+                    await ws.send_json({
+                        "type": "data",
+                        "data": {"type": "vote", "round": 1, "voter": "SimGuest", "owner": owner, "cat": cat, "correct": True},
+                    })
+            await ws.send_json({"type": "data", "data": {"type": "votingDone", "round": 1, "player": "SimGuest"}})
+
+            result = None
+            for _ in range(15):
+                m = json.loads(await ws.recv_text(5))
+                if m.get("type") == "data" and m["data"].get("type") == "votingResult":
+                    result = m["data"]
+                    break
+            assert result is not None, "Did not receive votingResult"
+            assert result["scores"] == {"SimHost": 15, "SimGuest": 15}, f"Unexpected scores: {result['scores']}"
+            await ws.close()
+            print("PASS live sim-relay-peer.mjs round/voting/scoring E2E:", result["scores"])
+        finally:
+            if peer_proc is not None:
+                peer_proc.terminate()
+                try:
+                    peer_proc.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    peer_proc.kill()
+            relay_proc.terminate()
+            try:
+                relay_proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                relay_proc.kill()
+
+
+def test_no_silent_skip_in_script() -> None:
+    script_text = (SCRIPTS_DIR / "check-sim-smoke.sh").read_text(encoding="utf-8")
+    assert "XCTSkip ile atlanacak" not in script_text, "Silent XCTSkip fallback must be removed"
+    assert "parse-relay-ready.py" in script_text
+    assert "testDebugLocalRelayRoomRoundAndVoting.*passed" in script_text
+    assert "testDebugLocalRelayRoomRoundAndVoting.*skipped" in script_text
+    print("PASS check-sim-smoke.sh enforces hard relay prerequisites and forbids silent XCUITest skip")
+
+
+def main() -> None:
+    test_parser_fixtures()
+    asyncio.run(test_live_relay_and_peer())
+    test_no_silent_skip_in_script()
+    print("ALL SIM SMOKE HARNESS CHECKS PASSED")
+
+
+if __name__ == "__main__":
+    main()

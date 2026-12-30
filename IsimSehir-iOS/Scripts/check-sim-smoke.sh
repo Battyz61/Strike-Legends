@@ -114,57 +114,74 @@ if [[ -n "$NEW_LAUNCH_CRASHES" ]]; then
 fi
 
 echo "=== Yerel İzole RoomRelay + Host Peer Başlatılıyor ==="
+if ! command -v node >/dev/null 2>&1; then
+  echo "HATA: Yerel RoomRelay testi için 'node' zorunludur; sessiz skip yapılamaz." >&2
+  exit 1
+fi
+for required_file in ../cloudflare/room-relay.js Scripts/local-relay-server.mjs Scripts/sim-relay-peer.mjs Scripts/parse-relay-ready.py; do
+  if [[ ! -f "$required_file" ]]; then
+    echo "HATA: Gerekli yerel relay test dosyası eksik: $required_file" >&2
+    exit 1
+  fi
+done
+
 RELAY_LOG="$OUT_DIR/local-relay.log"
 PEER_LOG="$OUT_DIR/sim-relay-peer.log"
 ROOM_CODE="654321"
 RELAY_PORT=""
-if command -v node >/dev/null 2>&1 && [[ -f ../cloudflare/room-relay.js ]]; then
-  node Scripts/local-relay-server.mjs > "$RELAY_LOG" 2>&1 &
-  RELAY_PID="$!"
-  for _ in $(seq 1 40); do
-    if [[ -s "$RELAY_LOG" ]] && grep -q '"ready":true' "$RELAY_LOG"; then
-      RELAY_PORT="$(python3 -c 'import json,sys; print(json.loads(open(sys.argv[1]).readline())["port"])' "$RELAY_LOG")"
-      break
-    fi
-    sleep 0.25
-  done
-  if [[ -z "$RELAY_PORT" ]]; then
-    echo "HATA: Yerel RoomRelay başlatılamadı." >&2
-    cat "$RELAY_LOG" >&2 || true
-    exit 1
+
+node Scripts/local-relay-server.mjs > "$RELAY_LOG" 2>&1 &
+RELAY_PID="$!"
+for _ in $(seq 1 60); do
+  if RELAY_PORT="$(python3 Scripts/parse-relay-ready.py --mode relay "$RELAY_LOG" 2>/dev/null)"; then
+    break
   fi
-  RELAY_PORT="$RELAY_PORT" ROOM_CODE="$ROOM_CODE" HOST_NAME="SimHost" \
-    node Scripts/sim-relay-peer.mjs > "$PEER_LOG" 2>&1 &
-  PEER_PID="$!"
-  PEER_OK=0
-  for _ in $(seq 1 40); do
-    if [[ -s "$PEER_LOG" ]] && grep -q '"peerReady":true' "$PEER_LOG"; then
-      PEER_OK=1
-      break
-    fi
-    sleep 0.25
-  done
-  if [[ "$PEER_OK" -ne 1 ]]; then
-    echo "HATA: Yerel sim-relay-peer hazır olmadı." >&2
-    cat "$PEER_LOG" >&2 || true
-    exit 1
+  if ! kill -0 "$RELAY_PID" 2>/dev/null; then
+    break
   fi
-  echo "Yerel izole relay hazır: ws://127.0.0.1:$RELAY_PORT (oda $ROOM_CODE)" | tee -a "$OUT_DIR/cold-launch.log"
-else
-  echo "UYARI: node veya ../cloudflare/room-relay.js bulunamadı; yerel relay UITest adımı XCTSkip ile atlanacak." >&2
+  sleep 0.25
+done
+if [[ -z "$RELAY_PORT" ]]; then
+  echo "HATA: Yerel RoomRelay hazır JSON kaydı okunamadı." >&2
+  cat "$RELAY_LOG" >&2 || true
+  exit 1
 fi
+
+if ! curl -fsS --max-time 3 "http://127.0.0.1:$RELAY_PORT/" >/dev/null; then
+  echo "HATA: Yerel RoomRelay HTTP uç noktası (127.0.0.1:$RELAY_PORT) yanıt vermedi." >&2
+  cat "$RELAY_LOG" >&2 || true
+  exit 1
+fi
+
+RELAY_PORT="$RELAY_PORT" ROOM_CODE="$ROOM_CODE" HOST_NAME="SimHost" \
+  node Scripts/sim-relay-peer.mjs > "$PEER_LOG" 2>&1 &
+PEER_PID="$!"
+PEER_OK=0
+for _ in $(seq 1 60); do
+  if python3 Scripts/parse-relay-ready.py --mode peer --room "$ROOM_CODE" "$PEER_LOG" >/dev/null 2>&1; then
+    PEER_OK=1
+    break
+  fi
+  if ! kill -0 "$PEER_PID" 2>/dev/null; then
+    break
+  fi
+  sleep 0.25
+done
+if [[ "$PEER_OK" -ne 1 ]]; then
+  echo "HATA: Yerel sim-relay-peer hazır JSON kaydı okunamadı." >&2
+  cat "$PEER_LOG" >&2 || true
+  exit 1
+fi
+echo "Yerel izole relay hazır: ws://127.0.0.1:$RELAY_PORT (oda $ROOM_CODE)" | tee -a "$OUT_DIR/cold-launch.log"
 
 echo "=== XCUITest Koşusu (IsimSehirUITests) ==="
-XCTEST_ENV=()
-if [[ -n "$RELAY_PORT" ]]; then
-  XCTEST_ENV=(
-    "TEST_RUNNER_ISIMSEHIR_TEST_RELAY_BASE=ws://127.0.0.1:$RELAY_PORT"
-    "TEST_RUNNER_ISIMSEHIR_TEST_HTTP_BASE=http://127.0.0.1:$RELAY_PORT"
-    "TEST_RUNNER_ISIMSEHIR_TEST_ROOM_CODE=$ROOM_CODE"
-  )
-fi
+XCTEST_ENV=(
+  "TEST_RUNNER_ISIMSEHIR_TEST_RELAY_BASE=ws://127.0.0.1:$RELAY_PORT"
+  "TEST_RUNNER_ISIMSEHIR_TEST_HTTP_BASE=http://127.0.0.1:$RELAY_PORT"
+  "TEST_RUNNER_ISIMSEHIR_TEST_ROOM_CODE=$ROOM_CODE"
+)
 
-env ${XCTEST_ENV[@]+"${XCTEST_ENV[@]}"} xcodebuild -project IsimSehir.xcodeproj -scheme IsimSehir \
+env "${XCTEST_ENV[@]}" xcodebuild -project IsimSehir.xcodeproj -scheme IsimSehir \
   -configuration Debug -destination "id=$UDID" -sdk iphonesimulator \
   -derivedDataPath "$DERIVED" -only-testing:IsimSehirUITests \
   CODE_SIGN_IDENTITY="-" CODE_SIGNING_REQUIRED=NO \
@@ -175,6 +192,13 @@ env ${XCTEST_ENV[@]+"${XCTEST_ENV[@]}"} xcodebuild -project IsimSehir.xcodeproj 
     xcrun simctl io "$UDID" screenshot "$OUT_DIR/uitest-failure.png" || true
     exit 1
   }
+
+if grep -Eqi 'testDebugLocalRelayRoomRoundAndVoting.*skipped' "$OUT_DIR/xcodebuild-uitest.log" || \
+   ! grep -Eqi 'testDebugLocalRelayRoomRoundAndVoting.*passed' "$OUT_DIR/xcodebuild-uitest.log"; then
+  echo "HATA: testDebugLocalRelayRoomRoundAndVoting atlandı veya geçmedi (sessiz skip engellendi)." >&2
+  tail -n 80 "$OUT_DIR/xcodebuild-uitest.log" >&2 || true
+  exit 1
+fi
 
 xcrun simctl io "$UDID" screenshot "$OUT_DIR/post-uitest.png" || true
 list_crash_reports > "$OUT_DIR/crashes-after-uitest.txt"

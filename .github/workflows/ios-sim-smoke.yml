@@ -27,6 +27,9 @@ jobs:
       - name: Run shared Swift rule and regression checks
         working-directory: IsimSehir-iOS
         run: bash Scripts/check-rules.sh
+      - name: Verify local relay harness and readiness parser
+        working-directory: IsimSehir-iOS
+        run: python3 Scripts/test-sim-smoke-harness.py
       - name: Run iOS Simulator cold launch and XCUITest smoke
         working-directory: IsimSehir-iOS
         env:
