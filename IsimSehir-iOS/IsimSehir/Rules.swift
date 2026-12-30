@@ -126,6 +126,46 @@ enum NotebookGrid {
     }
 }
 
+enum DebugRelayEndpoint {
+    private static func parseLoopback(_ raw: String?, allowedScheme: String) -> (host: String, port: Int)? {
+        guard let raw else { return nil }
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed.count <= 64 else { return nil }
+        let prefix = allowedScheme + "://"
+        guard trimmed.hasPrefix(prefix) else { return nil }
+        let rest = String(trimmed.dropFirst(prefix.count))
+        guard !rest.isEmpty,
+              !rest.contains("/"),
+              !rest.contains("?"),
+              !rest.contains("#"),
+              !rest.contains("@"),
+              !rest.contains("\\") else { return nil }
+        let parts = rest.split(separator: ":", omittingEmptySubsequences: false)
+        guard parts.count == 2 else { return nil }
+        let host = String(parts[0]).lowercased()
+        guard host == "127.0.0.1" || host == "localhost" else { return nil }
+        let portStr = String(parts[1])
+        guard !portStr.isEmpty, portStr.allSatisfy({ "0123456789".contains($0) }),
+              let port = Int(portStr), (1...65535).contains(port) else { return nil }
+        return (host, port)
+    }
+
+    static func validatedWebSocketBase(_ raw: String?) -> String? {
+        guard let parsed = parseLoopback(raw, allowedScheme: "ws") else { return nil }
+        return "ws://\(parsed.host):\(parsed.port)"
+    }
+
+    static func validatedOriginForWebSocketBase(_ raw: String?) -> String? {
+        guard let parsed = parseLoopback(raw, allowedScheme: "ws") else { return nil }
+        return "http://\(parsed.host):\(parsed.port)"
+    }
+
+    static func validatedHttpBase(_ raw: String?) -> String? {
+        guard let parsed = parseLoopback(raw, allowedScheme: "http") else { return nil }
+        return "http://\(parsed.host):\(parsed.port)"
+    }
+}
+
 struct PendingSubmission: Equatable {
     var round: Int
     var letter: String

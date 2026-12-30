@@ -326,6 +326,30 @@ func runRuleChecks() -> String {
     let outLate = rs.applyRoundSync(round: 2, letter: "K", remaining: 5, cats: ["İsim","Şehir"], remoteAnswers: [:], submitted: [:])
     check(outLate == .ignored && rs.page == 3,"sync-ignore-post-round")
 
+    // DebugRelayEndpoint loopback-only validation regressions
+    check(
+        DebugRelayEndpoint.validatedWebSocketBase("ws://127.0.0.1:43210") == "ws://127.0.0.1:43210" &&
+        DebugRelayEndpoint.validatedOriginForWebSocketBase("ws://127.0.0.1:43210") == "http://127.0.0.1:43210" &&
+        DebugRelayEndpoint.validatedWebSocketBase("ws://LOCALHOST:8080") == "ws://localhost:8080" &&
+        DebugRelayEndpoint.validatedHttpBase("http://127.0.0.1:43210") == "http://127.0.0.1:43210",
+        "debug-relay-valid-loopback"
+    )
+    check(
+        DebugRelayEndpoint.validatedWebSocketBase("wss://evil.example:443") == nil &&
+        DebugRelayEndpoint.validatedWebSocketBase("ws://192.168.1.5:8080") == nil &&
+        DebugRelayEndpoint.validatedWebSocketBase("ws://127.0.0.1@evil.example:8080") == nil &&
+        DebugRelayEndpoint.validatedWebSocketBase("ws://127.0.0.1.evil.example:8080") == nil &&
+        DebugRelayEndpoint.validatedWebSocketBase("ws://127.0.0.1:8080/api") == nil &&
+        DebugRelayEndpoint.validatedWebSocketBase("ws://127.0.0.1:8080?x=1") == nil &&
+        DebugRelayEndpoint.validatedWebSocketBase("ws://127.0.0.1:0") == nil &&
+        DebugRelayEndpoint.validatedWebSocketBase("ws://127.0.0.1:70000") == nil &&
+        DebugRelayEndpoint.validatedWebSocketBase("http://127.0.0.1:8080") == nil &&
+        DebugRelayEndpoint.validatedHttpBase("https://127.0.0.1:8080") == nil &&
+        DebugRelayEndpoint.validatedWebSocketBase("") == nil &&
+        DebugRelayEndpoint.validatedWebSocketBase(nil) == nil,
+        "debug-relay-rejects-unsafe"
+    )
+
     return failures.isEmpty ? "PASS \(total)" : "FAIL " + failures.joined(separator:", ")
 }
 

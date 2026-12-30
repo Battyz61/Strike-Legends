@@ -178,6 +178,7 @@ struct Notebook: View {
                 #endif
                 if !g.message.isEmpty {
                     Text(g.message).font(hand(17)).foregroundColor(red).padding(12).frame(maxWidth:.infinity).background(paper)
+                        .accessibilityIdentifier("status-message")
                 }
                 if g.page != 0 { dock }
             }
@@ -237,6 +238,7 @@ struct Notebook: View {
             Speaker(muted:muted).frame(width:38,height:38)
             #endif
         }.accessibilityLabel(muted ? "Sesi Aç" : "Sesi Kapat")
+            .accessibilityIdentifier("btn-audio")
     }
 
     var header: some View {
@@ -270,19 +272,20 @@ struct Notebook: View {
         VStack(spacing:15) {
             header
             HStack(spacing:8) {
-                button("Oda Kur",!joining) { changeTab(false) }
-                button("Odaya Katıl",joining) { changeTab(true) }
+                button("Oda Kur",!joining) { changeTab(false) }.accessibilityIdentifier("tab-create")
+                button("Odaya Katıl",joining) { changeTab(true) }.accessibilityIdentifier("tab-join")
             }
             VStack(alignment:.leading,spacing:12) {
                 HStack { PadIcon(); Text(joining ? "Odaya Katıl" : "Oda Kur").font(hand(24)) }
-                field("Oyuncu adı","Adını yaz",$g.name)
+                field("Oyuncu adı","Adını yaz",$g.name, id: "field-name")
                 avatars
                 if joining {
-                    field("Oda kodu","6 haneli kod",$g.code)
+                    field("Oda kodu","6 haneli kod",$g.code, id: "field-code")
                 } else {
                     settings
                 }
                 button(joining ? "Odaya Katıl  →" : "Oda Oluştur  →") { enter() }
+                    .accessibilityIdentifier("btn-enter")
             }.card(17)
         }
     }
@@ -291,11 +294,12 @@ struct Notebook: View {
         choice = -1
         g.message = ""
     }
-    func field(_ label:String,_ hint:String,_ value:Binding<String>) -> some View {
+    func field(_ label:String,_ hint:String,_ value:Binding<String>, id: String = "") -> some View {
         VStack(alignment:.leading,spacing:5) {
             Text(label).font(hand(16))
             TextField(hint,text:value).font(hand(19)).padding(.horizontal,12).frame(height:46)
                 .background(Color.white).outlined(ink.opacity(0.55),1.2)
+                .accessibilityIdentifier(id)
         }
     }
     var avatars: some View {

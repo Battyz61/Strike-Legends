@@ -27,11 +27,11 @@ extension Notebook {
             VStack(spacing:16) {
                 Text("Odadan ayrılmak istiyor musun?").font(hand(24))
                 if g.host { Text("Oda sahibi ayrıldığında bağlantı kapanır.") }
-                button("Oyuna dön") { menu = false }
-                button("Odadan ayrıl",false) { leave() }
+                button("Oyuna dön") { menu = false }.accessibilityIdentifier("btn-return-game")
+                button("Odadan ayrıl",false) { leave() }.accessibilityIdentifier("btn-leave")
             }.card()
         } else if g.page == 5 {
-            button("İptal",false) { leave() }
+            button("İptal",false) { leave() }.accessibilityIdentifier("btn-cancel")
         } else if g.page == 1 {
             lobby
         } else {
@@ -40,7 +40,7 @@ extension Notebook {
                 Spacer()
                 audioButton.outlined()
                 Text("\(g.round). Tur").foregroundColor(red)
-                small("Menü") { menu = true }
+                small("Menü") { menu = true }.accessibilityIdentifier("btn-menu")
             }.card(8)
             if g.page == 2 { roundForm }
             if g.page == 9 { wheel }
@@ -90,33 +90,33 @@ extension Notebook {
                     #if os(iOS)
                     relay.start()
                     #endif
-                }.padding(14).background(paper)
+                }.accessibilityIdentifier("btn-start").padding(14).background(paper)
             } else if g.page == 2 {
                 button("Cevapları Gönder") {
                     #if os(iOS)
                     answerFocus = nil
                     relay.submit()
                     #endif
-                }.padding(14).background(paper)
+                }.accessibilityIdentifier("btn-submit").padding(14).background(paper)
             } else if g.page == 3 {
                 button(g.required == 0 ? "Oylamayı Geç" : "Oyları Tamamla · \(g.voted)/\(g.required)") {
                     #if os(iOS)
                     relay.finish()
                     #endif
-                }.padding(14).background(paper)
+                }.accessibilityIdentifier("btn-finish-vote").padding(14).background(paper)
             } else if g.page == 4 && g.host {
                 button(g.round < g.rounds ? "Sonraki Tur (\(g.round+1)/\(g.rounds))  →" : "Finali Göster  →") {
                     #if os(iOS)
                     relay.start()
                     #endif
-                }.padding(14).background(paper)
+                }.accessibilityIdentifier("btn-next-round").padding(14).background(paper)
             } else if g.page == 8 {
                 button(g.host ? "Rövanş Başlat" : "Rövanş İste",false) {
                     #if os(iOS)
                     relay.rematch()
                     #endif
                 }.padding(.horizontal,14)
-                button("Ana Menü") { leave() }.padding(14).background(paper)
+                button("Ana Menü") { leave() }.accessibilityIdentifier("btn-main-menu").padding(14).background(paper)
             }
         }
     }
@@ -131,11 +131,11 @@ extension Notebook {
                 Text("Oda kodunu paylaş, arkadaşlarını davet et.").font(hand(16))
                 VStack(spacing:4) {
                     Text("ODA KODU").font(hand(14))
-                    Text(g.code).font(hand(36)).bold()
+                    Text(g.code).font(hand(36)).bold().accessibilityIdentifier("lobby-code")
                     HStack(spacing:6) {
                         small("Kopyala") { copy(false) }
                         small("Davet linki") { copy(true) }
-                        small("Menü") { menu = true }
+                        small("Menü") { menu = true }.accessibilityIdentifier("btn-menu")
                         audioButton.outlined()
                     }
                 }.padding(9).frame(maxWidth:.infinity).outlined(ink.opacity(0.65),1)
@@ -249,6 +249,7 @@ extension Notebook {
         VStack(spacing:14) {
             HStack {
                 Text("\(g.letter) · \(g.seconds) sn").font(hand(20)).bold().foregroundColor(g.seconds <= 10 ? red : ink)
+                    .accessibilityIdentifier("round-timer")
                 GeometryReader { geo in
                     Capsule().fill(ink.opacity(0.15))
                     Capsule().fill(ink).frame(width:geo.size.width * CGFloat(g.seconds) / CGFloat(max(1,g.duration)))
@@ -262,6 +263,7 @@ extension Notebook {
                         Text(g.cats[i]).frame(width:108,alignment:.leading)
                         VStack(spacing:1) {
                             TextField(g.cats[i]+"…",text:entry(i)).frame(height:43)
+                                .accessibilityIdentifier("round-answer-\(i)")
                                 #if os(iOS)
                                 .focused($answerFocus,equals:i)
                                 .submitLabel(i + 1 == g.cats.count ? .done : .next)
@@ -307,6 +309,7 @@ extension Notebook {
             Text("Değerlendirmen: \(g.voted)/\(g.required)")
             VStack {
                 Text("HARF  " + g.letter).foregroundColor(red).padding(8).outlined(red,1)
+                    .accessibilityIdentifier("voting-letter")
                 Text("Cevapları değerlendir").font(hand(25))
                 Text("Her cevap için doğru veya yanlış seç. Süre sınırı yok.").font(hand(15))
             }.card()
@@ -361,7 +364,7 @@ extension Notebook {
             Text(yes ? "✓" : "×").font(.title2).frame(width:44,height:44)
                 .foregroundColor(selected ? Color.white : color)
                 .background(selected ? color : Color.white).outlined(color)
-        }
+        }.accessibilityIdentifier("vote-\(yes ? "yes" : "no")-\(p)-\(i)")
     }
     func points(_ x:Double) -> String {
         let n = Int((min(999999,max(0,x))*100).rounded())
@@ -382,12 +385,12 @@ extension Notebook {
     var results: some View {
         VStack(spacing:14) {
             if g.page == 8 {
-                Text("TOPLAM PUANIN").font(hand(16))
+                Text("TOPLAM PUANIN").font(hand(16)).accessibilityIdentifier("results-final-title")
                 Text(points(g.scores[g.name] ?? 0)).font(hand(54))
                 Text(winner).font(hand(31)).foregroundColor(red)
             } else {
                 HStack {
-                    Text("Tur \(g.round) tamamlandı").font(hand(22))
+                    Text("Tur \(g.round) tamamlandı").font(hand(22)).accessibilityIdentifier("results-round-title")
                     Spacer()
                     Text("+" + points(g.gains[g.name] ?? 0)).font(hand(36)).foregroundColor(red)
                 }

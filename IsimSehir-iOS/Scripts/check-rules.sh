@@ -11,7 +11,7 @@ trap 'rm -rf "$tmp"' EXIT
   echo
   echo 'let report = runRuleChecks()'
   echo 'print(report)'
-  echo 'if report != "PASS 49" { fatalError(report) }'
+  echo 'if report != "PASS 51" { fatalError(report) }'
 } > "$tmp/main.swift"
 if command -v xcrun >/dev/null 2>&1; then
   xcrun swiftc "$tmp/main.swift" -o "$tmp/rule-checks"

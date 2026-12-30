@@ -193,14 +193,31 @@ import Foundation
         connectSocket(isReconnect: false)
     }
 
+    private static let prodWebSocketBase = "wss://isim-sehir.batuhantysz.workers.dev"
+    private static let prodHttpBase = "https://isim-sehir.batuhantysz.workers.dev"
+
+    private static var relayEndpoints: (wsBase: String, httpBase: String, origin: String) {
+        #if DEBUG
+        let env = ProcessInfo.processInfo.environment
+        if let rawWs = env["ISIMSEHIR_TEST_RELAY_BASE"],
+           let wsBase = DebugRelayEndpoint.validatedWebSocketBase(rawWs),
+           let wsOrigin = DebugRelayEndpoint.validatedOriginForWebSocketBase(rawWs) {
+            let httpBase = DebugRelayEndpoint.validatedHttpBase(env["ISIMSEHIR_TEST_HTTP_BASE"]) ?? wsOrigin
+            return (wsBase: wsBase, httpBase: httpBase, origin: wsOrigin)
+        }
+        #endif
+        return (wsBase: prodWebSocketBase, httpBase: prodHttpBase, origin: prodHttpBase)
+    }
+
     private func connectSocket(isReconnect: Bool) {
+        let endpoints = Self.relayEndpoints
         guard state != nil, !sessionToken.isEmpty,
-              let url = URL(string:"wss://isim-sehir.batuhantysz.workers.dev/api/room-relay/" + game.code) else {
+              let url = URL(string: endpoints.wsBase + "/api/room-relay/" + game.code) else {
             fail("Oda adresi oluşturulamadı."); return
         }
         closeSocket()
         var request = URLRequest(url: url, timeoutInterval: 15)
-        request.setValue("https://isim-sehir.batuhantysz.workers.dev", forHTTPHeaderField: "Origin")
+        request.setValue(endpoints.origin, forHTTPHeaderField: "Origin")
         let ws = Self.session.webSocketTask(with: request)
         ws.maximumMessageSize = 262144
         socket = ws
@@ -701,8 +718,9 @@ import Foundation
     }
 
     func explain(_ owner:String,_ i:Int) {
+        let endpoints = Self.relayEndpoints
         guard game.page == 3, game.cats.indices.contains(i), let ws = socket,
-              let url = URL(string:"https://isim-sehir.batuhantysz.workers.dev/api/ai-info") else { return }
+              let url = URL(string: endpoints.httpBase + "/api/ai-info") else { return }
         let round = game.round
         let payload = ["category":game.cats[i],"answer":game.answer(owner,i),"letter":game.letter]
         let key = owner + "|" + String(i)
@@ -712,7 +730,7 @@ import Foundation
             var request = URLRequest(url:url,timeoutInterval:15)
             request.httpMethod = "POST"
             request.setValue("application/json",forHTTPHeaderField:"Content-Type")
-            request.setValue("https://isim-sehir.batuhantysz.workers.dev",forHTTPHeaderField:"Origin")
+            request.setValue(endpoints.origin,forHTTPHeaderField:"Origin")
             var message = "Bilgi alınamadı."
             do {
                 request.httpBody = try JSONEncoder().encode(payload)

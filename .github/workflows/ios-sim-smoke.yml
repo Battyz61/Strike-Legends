@@ -1,0 +1,41 @@
+name: iOS Simulator Smoke
+on:
+  workflow_dispatch:
+  push:
+    branches: ['ios/testflight-check']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-sim-smoke-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  simulator-smoke:
+    if: github.repository == 'Battyz61/Strike-Legends' && github.event.repository.private == false && github.ref == 'refs/heads/ios/testflight-check'
+    runs-on: macos-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            IsimSehir-iOS
+            cloudflare
+            isim-sehir
+      - name: Run shared Swift rule and regression checks
+        working-directory: IsimSehir-iOS
+        run: bash Scripts/check-rules.sh
+      - name: Run iOS Simulator cold launch and XCUITest smoke
+        working-directory: IsimSehir-iOS
+        env:
+          SIM_SMOKE_OUTPUT_DIR: /tmp/isimsehir-sim-smoke
+        run: bash Scripts/check-sim-smoke.sh
+      - name: Upload Simulator smoke logs and screenshots
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: isimsehir-ios-sim-smoke
+          path: /tmp/isimsehir-sim-smoke
+          retention-days: 7
