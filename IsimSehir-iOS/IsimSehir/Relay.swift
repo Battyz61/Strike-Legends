@@ -25,6 +25,8 @@ import Foundation
     private var reconnectTask: Task<Void,Never>?
     private var reactionTask: Task<Void,Never>?
     private var peers = [String:String]()
+    private var peerKeys = [String:String]()
+    private var slotKeys = [String:String]()
     private var disconnectedPeers = [String:Task<Void,Never>]()
     private var done = Set<String>()
     private var sessionToken = ""
@@ -42,7 +44,8 @@ import Foundation
         socket = nil
         close()
         Task {
-            defer { ws.cancel(with:.normalClosure,reason:nil) }
+            let reason = host ? Data("Room closed".utf8) : nil
+            defer { ws.cancel(with:.normalClosure,reason:reason) }
             for id in (host ? ids : [""]) {
                 let data:Packet = ["type":host ? "returnMenu" : "leave","from":name]
                 var envelope:Packet = ["type":"data","data":data]
@@ -50,6 +53,9 @@ import Foundation
                 if let bytes = try? JSONSerialization.data(withJSONObject:envelope) {
                     try? await ws.send(.string(String(decoding:bytes,as:UTF8.self)))
                 }
+            }
+            if host, let bytes = try? JSONSerialization.data(withJSONObject:["type":"closeRoom"]) {
+                try? await ws.send(.string(String(decoding:bytes,as:UTF8.self)))
             }
         }
     }
@@ -77,6 +83,8 @@ import Foundation
         disconnectedPeers.removeAll()
         used.removeAll()
         peers.removeAll()
+        peerKeys.removeAll()
+        slotKeys.removeAll()
         done.removeAll()
         sessionToken = ""
         admitted = false
@@ -325,6 +333,7 @@ import Foundation
 
     private func receive(_ m: Packet) {
         let id = m["id"] as? String ?? ""
+        let envelopeGuestKey = (m["guestKey"] as? String).flatMap { $0.isEmpty ? nil : $0 }
         switch m["type"] as? String {
         case "ready":
             let wasAdmitted = admitted
@@ -340,6 +349,7 @@ import Foundation
                     game.message = ""
                     let staleNames = Array(peers.values)
                     peers.removeAll()
+                    peerKeys.removeAll()
                     for guestName in staleNames {
                         scheduleDisconnectGrace(for: guestName)
                     }
@@ -347,6 +357,10 @@ import Foundation
             } else {
                 if !wasAdmitted { Audio.play("sayfa") }
                 post(["type":"join","name":game.name,"avatar":game.avatar])
+            }
+        case "join":
+            if game.host, !id.isEmpty, let key = envelopeGuestKey {
+                peerKeys[id] = key
             }
         case "error":
             let errorType = m["errorType"] as? String ?? ""
@@ -358,12 +372,18 @@ import Foundation
                 fail("Odaya erişilemedi. Yeni bir kod dene.")
             }
         case "leave":
-            if game.host, let name = peers.removeValue(forKey:id) {
-                scheduleDisconnectGrace(for: name)
+            if game.host {
+                peerKeys.removeValue(forKey: id)
+                if let name = peers.removeValue(forKey:id) {
+                    scheduleDisconnectGrace(for: name)
+                }
             }
         case "data":
             guard let d = m["data"] as? Packet, let kind = d["type"] as? String else { return }
-            if game.host { fromGuest(id, kind, d) } else { fromHost(kind, d) }
+            if game.host {
+                if !id.isEmpty, let key = envelopeGuestKey { peerKeys[id] = key }
+                fromGuest(id, kind, d)
+            } else { fromHost(kind, d) }
         default: break
         }
     }
@@ -384,6 +404,7 @@ import Foundation
     private func removePlayerNow(_ name: String) {
         disconnectedPeers[name]?.cancel()
         disconnectedPeers[name] = nil
+        slotKeys.removeValue(forKey: name)
         game.players.removeAll { $0 == name }
         game.avatars[name] = nil
         game.answers[name] = nil
@@ -476,7 +497,13 @@ import Foundation
                   safe(base) else {
                 send(["type":"close","id":id]); return
             }
-            guard let admission = game.admitGuestName(base, disconnected: Set(disconnectedPeers.keys)) else {
+            let incomingKey = peerKeys[id]
+            guard let admission = game.admitGuestName(
+                base,
+                disconnected: Set(disconnectedPeers.keys),
+                slotKeys: slotKeys,
+                incomingKey: incomingKey
+            ) else {
                 send(["type":"data","id":id,"data":["type":"roomFull","limit":game.limit]])
                 send(["type":"close","id":id])
                 return
@@ -486,12 +513,15 @@ import Foundation
                 disconnectedPeers[name]?.cancel()
                 disconnectedPeers[name] = nil
                 peers[id] = name
+                if let incomingKey { slotKeys[name] = incomingKey }
                 if let av = intValue(d["avatar"], in: 0...7) { game.avatars[name] = av }
+                if name != base { post(["type":"nameAssigned","name":name], to: id) }
                 post(snapshot("roomState"), to: id)
                 post(snapshot("players"))
                 sendCurrentPhase(to: id, force: true)
             } else {
                 peers[id] = name
+                if let incomingKey { slotKeys[name] = incomingKey }
                 game.players.append(name)
                 game.avatars[name] = intValue(d["avatar"], in: 0...7) ?? 0
                 Audio.play("katil")
@@ -506,6 +536,7 @@ import Foundation
         if kind == "pong" { sendCurrentPhase(to: id, force: false, remote: d); return }
         if kind == "leave" {
             peers[id] = nil
+            peerKeys[id] = nil
             removePlayerNow(p)
             return
         }
@@ -520,12 +551,18 @@ import Foundation
             rush(p, remaining: rem)
             return
         }
-        if kind == "answers", [2,6,9].contains(game.page), game.answers[p] == nil,
-           let all = parseAllAnswers(d["answers"]), let a = all[p] {
-            game.answers[p] = a
-            post(["type":"answerAck","player":p,"round":game.round,"submitted":game.answers.mapValues { _ in true }], to: id)
-            post(["type":"submissionStatus","round":game.round,"submitted":game.answers.mapValues { _ in true }])
-            advance()
+        if kind == "answers", [2,6,9].contains(game.page) {
+            if game.answers[p] != nil {
+                // Idempotent replay ack: never overwrite stored answers or double-advance.
+                post(["type":"answerAck","player":p,"round":game.round,"submitted":game.answers.mapValues { _ in true }], to: id)
+                return
+            }
+            if let all = parseAllAnswers(d["answers"]), let a = all[p] {
+                game.answers[p] = a
+                post(["type":"answerAck","player":p,"round":game.round,"submitted":game.answers.mapValues { _ in true }], to: id)
+                post(["type":"submissionStatus","round":game.round,"submitted":game.answers.mapValues { _ in true }])
+                advance()
+            }
         } else if [3,7].contains(game.page), !done.contains(p) {
             if kind == "vote",
                let owner = (d["owner"] as? String) ?? (d["answer"] as? String),

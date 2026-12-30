@@ -400,12 +400,41 @@ struct Match {
         }
         return out
     }
-    func admitGuestName(_ base: String, disconnected: Set<String>) -> (name: String, isReconnect: Bool)? {
+    func admitGuestName(
+        _ base: String,
+        disconnected: Set<String>,
+        slotKeys: [String: String] = [:],
+        incomingKey: String? = nil,
+        strictIdentity: Bool = false
+    ) -> (name: String, isReconnect: Bool)? {
         let trimmed = String(base.prefix(18))
         guard !trimmed.isEmpty else { return nil }
-        if disconnected.contains(trimmed), players.contains(trimmed), trimmed != name {
+        let cleanKey: String? = {
+            guard let k = incomingKey, !k.isEmpty else { return nil }
+            return k
+        }()
+
+        // 1) Primary path: reclaim an authenticated disconnected slot matching server-derived guestKey.
+        if let cleanKey,
+           let owner = players.first(where: {
+               $0 != name && disconnected.contains($0) && slotKeys[$0] == cleanKey
+           }) {
+            return (owner, true)
+        }
+
+        // 2) Explicitly bounded legacy compatibility fallback ONLY during transition (strictIdentity == false),
+        //    when BOTH the incoming guest and the disconnected slot lack a guestKey.
+        //    An authenticated slot (slotKeys[trimmed] != nil) can NEVER be hijacked by name alone.
+        if !strictIdentity,
+           cleanKey == nil,
+           disconnected.contains(trimmed),
+           players.contains(trimmed),
+           trimmed != name,
+           slotKeys[trimmed] == nil {
             return (trimmed, true)
         }
+
+        // 3) Otherwise admit only as a brand-new player in lobby with free capacity (never hijack).
         guard page == 1, players.count < limit else { return nil }
         var assigned = trimmed
         var suffix = 2

@@ -350,6 +350,70 @@ func runRuleChecks() -> String {
         "debug-relay-rejects-unsafe"
     )
 
+    // Package B v3: Safe reconnect slot reclamation with opaque server-derived guestKey
+    var sec = Match()
+    sec.name = "Host"
+    sec.players = ["Host", "Ali"]
+    sec.limit = 4
+    sec.page = 2 // mid-round
+    let aliKey = "gk_11111111111111111111111111111111"
+    let attackerKey = "gk_22222222222222222222222222222222"
+    let keys = ["Ali": aliKey]
+    let legitReclaim = sec.admitGuestName("Ali", disconnected: ["Ali"], slotKeys: keys, incomingKey: aliKey)
+    let legitRenamed = sec.admitGuestName("BaskaAd", disconnected: ["Ali"], slotKeys: keys, incomingKey: aliKey)
+    check(
+        legitReclaim?.name == "Ali" && legitReclaim?.isReconnect == true &&
+        legitRenamed?.name == "Ali" && legitRenamed?.isReconnect == true,
+        "sec-legit-reclaim"
+    )
+    let wrongKeyMid = sec.admitGuestName("Ali", disconnected: ["Ali"], slotKeys: keys, incomingKey: attackerKey)
+    check(wrongKeyMid == nil, "sec-attacker-rejected-midgame")
+    let tokenlessMid = sec.admitGuestName("Ali", disconnected: ["Ali"], slotKeys: keys, incomingKey: nil)
+    check(tokenlessMid == nil, "sec-tokenless-cannot-hijack-auth-slot")
+    sec.page = 1
+    let attackerLobby = sec.admitGuestName("Ali", disconnected: ["Ali"], slotKeys: keys, incomingKey: attackerKey)
+    let hostCollision = sec.admitGuestName("Host", disconnected: ["Host"], slotKeys: keys, incomingKey: attackerKey)
+    check(
+        attackerLobby?.name == "Ali 2" && attackerLobby?.isReconnect == false &&
+        hostCollision?.name == "Host 2" && hostCollision?.isReconnect == false,
+        "sec-attacker-renamed-lobby-and-host-safe"
+    )
+    sec.page = 2
+    let legacyCompat = sec.admitGuestName("Ali", disconnected: ["Ali"], slotKeys: [:], incomingKey: nil, strictIdentity: false)
+    let legacyStrict = sec.admitGuestName("Ali", disconnected: ["Ali"], slotKeys: [:], incomingKey: nil, strictIdentity: true)
+    check(legacyCompat?.name == "Ali" && legacyCompat?.isReconnect == true && legacyStrict == nil, "sec-legacy-compat-and-strict")
+    var eight = Match()
+    eight.name = "P1"
+    eight.host = true
+    eight.limit = 8
+    eight.cats = ["İsim", "Şehir"]
+    eight.players = (1...8).map { "P\($0)" }
+    eight.page = 7
+    for idx in 1...8 {
+        let p = "P\(idx)"
+        let isim = idx <= 2 ? "Ali" : "Ad\(idx)"
+        eight.answers[p] = [isim, "Ankara"]
+        eight.completed[p] = true
+    }
+    for voter in eight.players {
+        for owner in eight.players {
+            eight.remote[voter, default: [:]][owner, default: [:]][0] = true
+            eight.remote[voter, default: [:]][owner, default: [:]][1] = true
+        }
+    }
+    eight.settle()
+    let snapshotScores = eight.scores
+    eight.settle()
+    check(
+        eight.page == 4 &&
+        eight.scores == snapshotScores &&
+        eight.gains["P1"] == 6.25 &&
+        eight.gains["P2"] == 6.25 &&
+        eight.gains["P3"] == 11.25 &&
+        eight.gains["P8"] == 11.25,
+        "sec-8-player-once-only-settle"
+    )
+
     return failures.isEmpty ? "PASS \(total)" : "FAIL " + failures.joined(separator:", ")
 }
 
