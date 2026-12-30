@@ -315,18 +315,99 @@ async def test_live_relay_and_peer() -> None:
                 relay_proc.kill()
 
 
+def test_web_peer_parser_and_dry_run() -> None:
+    parser_mod = load_module("parse_relay_ready", SCRIPTS_DIR / "parse-relay-ready.py")
+    assert parser_mod.parse_web_peer_ready('{"ready":true,"mode":"web-host","room":"654321"}\n', "web-host") == "654321"
+    assert parser_mod.parse_web_peer_ready('{"ready":true,"mode":"web-host","room":"123"}\n', "web-host") is None
+    assert parser_mod.parse_web_peer_ready('{"ready":true,"mode":"web-guest"}\n', "web-guest") == "ready"
+    assert parser_mod.parse_web_peer_ready('{"ready":false,"mode":"web-guest"}\n', "web-guest") is None
+
+    pw_python = os.environ.get("PLAYWRIGHT_PYTHON") or sys.executable
+    repo_root = IOS_DIR.parent
+    with tempfile.TemporaryDirectory(prefix="sim-real-web-dryrun-") as tmpdir:
+        relay_log = pathlib.Path(tmpdir) / "relay.log"
+        out_dir = pathlib.Path(tmpdir) / "artifacts"
+        with open(relay_log, "w", encoding="utf-8") as rf:
+            relay_proc = subprocess.Popen(
+                ["node", str(SCRIPTS_DIR / "local-relay-server.mjs")],
+                cwd=str(repo_root),
+                stdout=rf,
+                stderr=subprocess.STDOUT,
+            )
+        try:
+            port = None
+            for _ in range(60):
+                port = parser_mod.parse_relay_port(relay_log.read_text(encoding="utf-8", errors="replace"))
+                if port is not None:
+                    break
+                time.sleep(0.15)
+            assert port is not None, f"local-relay-server.mjs did not become ready: {relay_log.read_text()}"
+
+            # Verify /api/_test-coord/ mailbox roundtrip
+            req = urllib.request.Request(
+                f"http://127.0.0.1:{port}/api/_test-coord/smoke-check",
+                data=json.dumps({"ok": True}).encode("utf-8"),
+                headers={"content-type": "application/json"},
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=5) as resp:
+                assert resp.status == 200
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/_test-coord/smoke-check", timeout=5) as resp:
+                assert json.loads(resp.read().decode("utf-8")) == {"ok": True}
+
+            # Run real Chromium /oyun dry-run for BOTH directions (D1 web-host & D2 web-guest)
+            res = subprocess.run(
+                [
+                    pw_python,
+                    "-u",
+                    str(SCRIPTS_DIR / "sim-real-web-peer.py"),
+                    "--mode",
+                    "self-test",
+                    "--port",
+                    str(port),
+                    "--output-dir",
+                    str(out_dir),
+                    "--timeout",
+                    "60",
+                ],
+                cwd=str(repo_root),
+                capture_output=True,
+                text=True,
+                timeout=120,
+            )
+            assert res.returncode == 0, f"Real-web dry-run failed (rc={res.returncode}):\nSTDOUT:\n{res.stdout}\nSTDERR:\n{res.stderr}"
+            assert "PASS [RealWeb:web-host]" in res.stdout
+            assert "PASS [RealWeb:web-guest]" in res.stdout
+            assert "PASS [RealWeb:self-test]" in res.stdout
+            assert (out_dir / "d1-web-host-browser.log").exists()
+            assert (out_dir / "d2-web-guest-browser.log").exists()
+            assert (out_dir / "d1-web-host-round2-results.png").exists()
+            assert (out_dir / "d2-web-guest-round2-results.png").exists()
+            print("PASS real Chromium /oyun dry-run (D1 web-host & D2 web-guest, 2 rounds, reload, anti-hijack, 30/30, logs & screenshots)")
+        finally:
+            relay_proc.terminate()
+            try:
+                relay_proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                relay_proc.kill()
+
+
 def test_no_silent_skip_in_script() -> None:
     script_text = (SCRIPTS_DIR / "check-sim-smoke.sh").read_text(encoding="utf-8")
     assert "XCTSkip ile atlanacak" not in script_text, "Silent XCTSkip fallback must be removed"
     assert "parse-relay-ready.py" in script_text
-    assert "testDebugLocalRelayRoomRoundAndVoting.*passed" in script_text
-    assert "testDebugLocalRelayRoomRoundAndVoting.*skipped" in script_text
-    print("PASS check-sim-smoke.sh enforces hard relay prerequisites and forbids silent XCUITest skip")
+    assert "sim-real-web-peer.py" in script_text
+    assert "TEST_RUNNER_ISIMSEHIR_REQUIRE_REAL_WEB_E2E=1" in script_text
+    assert "testRealWebHostWithNativeGuestTwoRoundsReconnectAndLeave" in script_text
+    assert "testRealNativeHostWithWebGuestTwoRoundsReconnectAndLeave" in script_text
+    assert "import playwright" in script_text
+    print("PASS check-sim-smoke.sh enforces hard Playwright + bidirectional real-web XCUITest prerequisites and forbids silent skip")
 
 
 def main() -> None:
     test_parser_fixtures()
     asyncio.run(test_live_relay_and_peer())
+    test_web_peer_parser_and_dry_run()
     test_no_silent_skip_in_script()
     print("ALL SIM SMOKE HARNESS CHECKS PASSED")
 

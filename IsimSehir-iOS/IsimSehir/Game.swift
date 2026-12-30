@@ -349,7 +349,7 @@ struct Notebook: View {
                     Spacer()
                     Text("⌄")
                 }.padding(.horizontal,11).frame(height:40).background(Color.white).outlined(ink.opacity(0.55),1.2)
-            }
+            }.accessibilityIdentifier("setting-\(i)")
         }.frame(maxWidth:.infinity)
     }
     var options: some View {
@@ -368,7 +368,7 @@ struct Notebook: View {
                 } label: {
                     Text(choice == 1 ? (value == 1 ? "Açık" : "Kapalı") : String(value))
                         .font(hand(16)).frame(maxWidth:.infinity).frame(height:42).background(yellow).cornerRadius(4)
-                }
+                }.accessibilityIdentifier("setting-opt-\(value)")
             }
         }
     }

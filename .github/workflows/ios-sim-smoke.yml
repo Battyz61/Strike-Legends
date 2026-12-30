@@ -27,15 +27,25 @@ jobs:
       - name: Run shared Swift rule and regression checks
         working-directory: IsimSehir-iOS
         run: bash Scripts/check-rules.sh
-      - name: Verify local relay harness and readiness parser
-        working-directory: IsimSehir-iOS
-        run: python3 Scripts/test-sim-smoke-harness.py
-      - name: Run iOS Simulator cold launch and XCUITest smoke
+      - name: Set up isolated test-only Playwright for real web E2E
+        run: |
+          python3 -m venv /tmp/isimsehir-pw-venv
+          /tmp/isimsehir-pw-venv/bin/pip install --disable-pip-version-check --no-input playwright
+          if [[ ! -x "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" ]]; then
+            /tmp/isimsehir-pw-venv/bin/playwright install chromium
+          fi
+      - name: Verify local relay harness, parser, and real-web browser dry-run
         working-directory: IsimSehir-iOS
         env:
+          PLAYWRIGHT_PYTHON: /tmp/isimsehir-pw-venv/bin/python
+        run: /tmp/isimsehir-pw-venv/bin/python Scripts/test-sim-smoke-harness.py
+      - name: Run iOS Simulator cold launch and bidirectional real-web XCUITest E2E
+        working-directory: IsimSehir-iOS
+        env:
+          PLAYWRIGHT_PYTHON: /tmp/isimsehir-pw-venv/bin/python
           SIM_SMOKE_OUTPUT_DIR: /tmp/isimsehir-sim-smoke
         run: bash Scripts/check-sim-smoke.sh
-      - name: Upload Simulator smoke logs and screenshots
+      - name: Upload Simulator and real-web E2E logs and screenshots
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:

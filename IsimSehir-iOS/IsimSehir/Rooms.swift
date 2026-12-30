@@ -213,7 +213,7 @@ extension Notebook {
             ForEach(g.players,id:\.self) { p in
                 HStack {
                     Avatar(number:g.avatars[p] ?? 0,side:36)
-                    Text(p)
+                    Text(p).accessibilityIdentifier("roster-player-\(p)")
                     if g.players.first == p { Text("HOST").font(hand(13)).foregroundColor(red) }
                     Spacer()
                     if g.page == 6 {
@@ -403,8 +403,8 @@ extension Notebook {
                         if g.page == 8 { Avatar(number:g.avatars[p] ?? 0,side:32) }
                         Text(p == g.name ? "Sen" : p)
                         Spacer()
-                        if g.page == 4 { Text("+" + points(g.gains[p] ?? 0)).foregroundColor(green) }
-                        Text(points(g.scores[p] ?? 0)).bold()
+                        if g.page == 4 { Text("+" + points(g.gains[p] ?? 0)).foregroundColor(green).accessibilityIdentifier("results-gain-\(p)") }
+                        Text(points(g.scores[p] ?? 0)).bold().accessibilityIdentifier("results-score-\(p)")
                     }.padding(9).background(g.rank(p) == 1 ? yellow : Color.white)
                 }
             }.card()

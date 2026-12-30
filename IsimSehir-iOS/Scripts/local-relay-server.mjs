@@ -144,12 +144,43 @@ class SocketWrapper {
 }
 
 const rooms = new Map();
+const coordStore = new Map();
+
 function getRoom(code) {
   let entry = rooms.get(code);
   if (!entry) {
     const sockets = [];
     let autoPair = null;
+    const kv = new Map();
+    let alarmAt = null;
+    let alarmTimer = null;
+    let relay = null;
+    const clearAlarmTimer = () => {
+      if (alarmTimer) { clearTimeout(alarmTimer); alarmTimer = null; }
+    };
+    const storage = {
+      async get(k) { return kv.has(k) ? JSON.parse(JSON.stringify(kv.get(k))) : undefined; },
+      async put(k, v) { kv.set(k, JSON.parse(JSON.stringify(v))); },
+      async delete(k) { kv.delete(k); },
+      async getAlarm() { return alarmAt; },
+      async setAlarm(ts) {
+        alarmAt = Number(ts);
+        clearAlarmTimer();
+        const delay = Math.max(10, Math.min(2147483647, alarmAt - Date.now()));
+        alarmTimer = setTimeout(() => {
+          alarmTimer = null;
+          alarmAt = null;
+          try { relay?.alarm?.(); } catch {}
+        }, delay);
+        alarmTimer.unref?.();
+      },
+      async deleteAlarm() {
+        alarmAt = null;
+        clearAlarmTimer();
+      }
+    };
     const ctx = {
+      storage,
       getWebSockets: () => sockets.filter(s => s.readyState === 1),
       setWebSocketAutoResponse: pair => { autoPair = pair; }
     };
@@ -159,7 +190,7 @@ function getRoom(code) {
         constructor(req, res) { this.req = req; this.res = res; }
       };
     }
-    const relay = new RoomRelay(ctx);
+    relay = new RoomRelay(ctx);
     entry = { relay, sockets, getAutoPair: () => autoPair };
     rooms.set(code, entry);
   }
@@ -176,6 +207,47 @@ const staticFiles = new Map([
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://${req.headers.host}`);
+  if (url.pathname.startsWith('/api/_test-coord/')) {
+    const key = decodeURIComponent(url.pathname.slice('/api/_test-coord/'.length));
+    if (!key || !/^[a-zA-Z0-9._:-]{1,80}$/.test(key)) {
+      res.writeHead(400, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ error: 'Invalid coord key' }));
+      return;
+    }
+    if (req.method === 'GET') {
+      if (!coordStore.has(key)) {
+        res.writeHead(404, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ found: false }));
+        return;
+      }
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(coordStore.get(key));
+      return;
+    }
+    if (req.method === 'POST') {
+      const chunks = [];
+      for await (const c of req) chunks.push(c);
+      const bodyText = Buffer.concat(chunks).toString('utf8') || '{}';
+      try { JSON.parse(bodyText); } catch {
+        res.writeHead(400, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ error: 'Invalid JSON' }));
+        return;
+      }
+      coordStore.set(key, bodyText);
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ ok: true }));
+      return;
+    }
+    if (req.method === 'DELETE') {
+      coordStore.delete(key);
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ ok: true }));
+      return;
+    }
+    res.writeHead(405, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ error: 'Method not allowed' }));
+    return;
+  }
   if (url.pathname === '/') {
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
     res.end('<!doctype html><html lang="tr"><body><div id="home-exited">Ana Menü</div></body></html>');
@@ -243,7 +315,7 @@ server.on('upgrade', (req, socket) => {
   );
   const room = getRoom(match[1]);
   const wrapper = new SocketWrapper(socket, room.relay, room.getAutoPair());
-  wrapper.serializeAttachment({ role: 'pending', id: crypto.randomUUID() });
+  wrapper.serializeAttachment({ role: 'pending', id: crypto.randomUUID(), connectedAt: Date.now() });
   room.sockets.push(wrapper);
 });
 
