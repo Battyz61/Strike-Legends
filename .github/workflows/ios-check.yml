@@ -1,0 +1,27 @@
+name: iOS unsigned Release
+on:
+  workflow_dispatch:
+  push:
+    branches: ['ios/testflight-check']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  release:
+    if: github.repository == 'Battyz61/Strike-Legends' && github.event.repository.private == false && github.ref == 'refs/heads/ios/testflight-check'
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            IsimSehir-iOS
+      - name: Check unsigned Release for generic iOS
+        working-directory: IsimSehir-iOS
+        run: bash Scripts/check-release.sh
