@@ -2,7 +2,7 @@ name: iOS Simulator Smoke
 on:
   workflow_dispatch:
   push:
-    branches: ['ios/testflight-check']
+    branches: ['test/ios-safe-reconnect-v4']
 
 permissions:
   contents: read
@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   simulator-smoke:
-    if: github.repository == 'Battyz61/Strike-Legends' && github.event.repository.private == false && github.ref == 'refs/heads/ios/testflight-check'
+    if: github.repository == 'Battyz61/Strike-Legends' && github.event.repository.private == false && github.ref == 'refs/heads/test/ios-safe-reconnect-v4'
     runs-on: macos-latest
     timeout-minutes: 25
     steps:
