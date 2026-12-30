@@ -14,7 +14,7 @@ concurrency:
 jobs:
   release:
     if: github.repository == 'Battyz61/Strike-Legends' && github.event.repository.private == false && github.ref == 'refs/heads/ios/testflight-check'
-    runs-on: macos-15
+    runs-on: macos-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
@@ -22,6 +22,9 @@ jobs:
           persist-credentials: false
           sparse-checkout: |
             IsimSehir-iOS
+      - name: Run shared Swift rules on macOS
+        working-directory: IsimSehir-iOS
+        run: bash Scripts/check-rules.sh
       - name: Check unsigned Release for generic iOS
         working-directory: IsimSehir-iOS
         run: bash Scripts/check-release.sh

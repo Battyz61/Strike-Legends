@@ -25,3 +25,5 @@ Bu sürümde WebSocket koptuğunda kullanıcı tekrar bağlanmak için menüye d
 Rules.swift uygulama ve test için ortak kaynaktır. Tests/RuleTests.swift ile IsimSehir/Rules.swift dosyalarını ayrı bir SwiftUI hedefinde birlikte derleyin. Test giriş noktası uygulama hedefine eklenmemelidir. Başarılı çalışmada PASS 16 görünür. Testler oda açmaz. Türkçe harf dönüşümü, eksik oy, boş cevap, eşitlik, ortak puan, çift hesaplama koruması, sonraki tur, final, rövanş ve çıkış denetlenir.
 
 TestFlight kontrol listesi ve imzasız Mac derlemesi için [BETA-TR.md](BETA-TR.md) dosyasına bakın. Font, Info.plist içindeki UIAppFonts ile kaydedilir.
+
+Mac üzerinde aynı 16 kontrol için `bash Scripts/check-rules.sh` çalıştırın. GitHub Actions, ios/testflight-check dalında bu denetimi ve imzasız Release derlemesini standart macos-latest ortamında yapar.
