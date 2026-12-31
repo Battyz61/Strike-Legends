@@ -391,7 +391,27 @@ def test_web_peer_parser_and_dry_run() -> None:
             assert (out_dir / "d1-web-host-round2-results.png").exists()
             assert (out_dir / "d2-web-guest-round2-results.png").exists()
 
-            # 2) Fail-closed startup timeout + safe token redaction check (fresh relay without any peer):
+            # Negative redaction regression: raw UUID tokens AND raw guestKey (gk_...) MUST NOT appear in stdout or browser logs!
+            import re
+            uuid_pat = re.compile(r"\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b")
+            gk_pat = re.compile(r"\bgk_[0-9a-fA-F]{16,}\b")
+            for label, content in [
+                ("self-test stdout", res.stdout),
+                ("d1-web-host-browser.log", (out_dir / "d1-web-host-browser.log").read_text(encoding="utf-8")),
+                ("d2-web-guest-browser.log", (out_dir / "d2-web-guest-browser.log").read_text(encoding="utf-8")),
+            ]:
+                assert not uuid_pat.search(content), f"Raw UUID token leaked in {label}"
+                assert not gk_pat.search(content), f"Raw guestKey (gk_...) leaked in {label}"
+            # Direct redaction helper unit checks (purely synthetic fixtures — no real/prior CI keys)
+            web_mod = load_module("sim_real_web_peer_redaction", SCRIPTS_DIR / "sim-real-web-peer.py")
+            sample_str = '{"token":"11111111-2222-3333-4444-555555555555","guestKey":"gk_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"} raw=gk_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'
+            redacted_str = web_mod.redact_secrets(sample_str)
+            assert not uuid_pat.search(redacted_str) and not gk_pat.search(redacted_str)
+            assert "[REDACTED_TOKEN]" in redacted_str and "[REDACTED_GUEST_KEY]" in redacted_str
+            redacted_dict = web_mod.redact_obj({"guestKey": "gk_cccccccccccccccccccccccccccccccc", "hostToken": "11111111-2222-3333-4444-555555555555"})
+            assert redacted_dict == {"guestKey": "[REDACTED_GUEST_KEY]", "hostToken": "[REDACTED_TOKEN]"}
+
+            # 2) Fail-closed startup timeout + safe token/guestKey redaction check (fresh relay without any peer):
             out_fail = pathlib.Path(tmpdir) / "fail-artifacts"
             with open(pathlib.Path(tmpdir) / "relay2.log", "w", encoding="utf-8") as rf2:
                 relay2 = subprocess.Popen(
@@ -445,10 +465,10 @@ def test_web_peer_parser_and_dry_run() -> None:
                 assert diag_obj["status"] == "FAIL"
                 assert "STARTUP_WAIT_FOR_PEER_ENTERING" in diag_obj["phase"]
                 assert "STARTUP_TIMEOUT" in diag_obj["error"]
-                import re
-                uuid_pat = re.compile(r"\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b")
                 assert not uuid_pat.search(diag_text), f"Raw UUID token leaked in diag JSON: {diag_text}"
                 assert not uuid_pat.search(log_text), f"Raw UUID token leaked in browser log: {log_text}"
+                assert not gk_pat.search(diag_text), f"Raw guestKey leaked in diag JSON: {diag_text}"
+                assert not gk_pat.search(log_text), f"Raw guestKey leaked in browser log: {log_text}"
             finally:
                 relay2.terminate()
                 try:
@@ -456,7 +476,7 @@ def test_web_peer_parser_and_dry_run() -> None:
                 except subprocess.TimeoutExpired:
                     relay2.kill()
 
-            print("PASS real Chromium /oyun slow-startup regression (14s delay > 12s gameplay timeout) + fail-closed startup timeout & token redaction")
+            print("PASS real Chromium /oyun slow-startup regression (14s delay > 12s gameplay timeout) + fail-closed startup timeout & token/guestKey redaction")
         finally:
             relay_proc.terminate()
             try:
@@ -477,7 +497,38 @@ def test_no_silent_skip_in_script() -> None:
     assert "summary.json" in script_text
     assert "run_direction_1" in script_text and "run_direction_2" in script_text
     assert "import playwright" in script_text
-    print("PASS check-sim-smoke.sh enforces hard prerequisites, separate budgets, independent D1/D2 reporting & no silent skip")
+
+    uitest_text = (IOS_DIR / "UITests" / "IsimSehirUITests.swift").read_text(encoding="utf-8")
+    assert "func cycleBackgroundAndReturnToForeground(" in uitest_text
+    assert "app.wait(for: .runningBackground" in uitest_text
+    assert "app.wait(for: .runningForeground" in uitest_text
+    assert "app.activate()\n        XCTAssertEqual(app.state, .runningForeground)" not in uitest_text, (
+        "Instantaneous post-activate state assertion race must not exist"
+    )
+    # Verify cycleBackgroundAndReturnToForeground never calls app.launch() or app.terminate() in code
+    helper_block = uitest_text.split("private func cycleBackgroundAndReturnToForeground(", 1)[1].split("func testColdLaunchAndRelaunchStability()", 1)[0]
+    helper_code_lines = [line.split("//", 1)[0] for line in helper_block.splitlines()]
+    helper_code = "\n".join(helper_code_lines)
+    assert ".launch(" not in helper_code, "Background recovery helper must NEVER call app.launch()"
+    assert ".terminate(" not in helper_code, "Background recovery helper must NEVER call app.terminate()"
+    assert "guard enteredBackground else" in helper_code, "Background establishment failure must guard and return"
+    assert "postDwellState != .notRunning" in helper_code, "Must guard .notRunning immediately after background dwell"
+    assert "preState == .notRunning" in helper_code, "Must guard .notRunning immediately before each activate()"
+    assert helper_code.index("preState == .notRunning") < helper_code.index("app.activate()"), (
+        "Pre-activate .notRunning guard must run before app.activate()"
+    )
+    assert "attempts > 0 && preState == .runningForeground" in helper_code, (
+        "Must verify stable foreground state instead of re-activating after a valid prior activation"
+    )
+
+    # Verify all background/foreground cycles go through cycleBackgroundAndReturnToForeground + preserve drafts & timer
+    assert uitest_text.count("XCUIDevice.shared.press(.home)") == 1, "All Home presses must go through cycleBackgroundAndReturnToForeground"
+    assert uitest_text.count("app.activate()") == 1, "All app.activate() calls must go through cycleBackgroundAndReturnToForeground"
+    assert 'cycleBackgroundAndReturnToForeground(app, context: "D1Round1Guest")' in uitest_text
+    assert 'cycleBackgroundAndReturnToForeground(app, context: "D2Round2Host")' in uitest_text
+    assert 'parseRemainingSeconds(fromTimerLabel:' in uitest_text
+    assert 'answer1.value as? String' in uitest_text
+    print("PASS check-sim-smoke.sh & IsimSehirUITests enforce hard prerequisites, pre-activate guards, monotonic timer/draft checks, independent D1/D2 reporting & no silent skip")
 
 
 def main() -> None:

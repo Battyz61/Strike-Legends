@@ -55,6 +55,14 @@ final class IsimSehirUITests: XCTestCase {
         return label.split(separator: " ").first.map(String.init) ?? ""
     }
 
+    private func parseRemainingSeconds(fromTimerLabel label: String) -> Int? {
+        guard let range = label.range(of: " · ") else { return nil }
+        let suffix = String(label[range.upperBound...])
+            .replacingOccurrences(of: "sn", with: "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return Int(suffix)
+    }
+
     private func coordPost(_ httpBase: String, key: String, payload: [String: Any]) throws {
         guard let url = URL(string: "\(httpBase)/api/_test-coord/\(key)") else {
             XCTFail("Geçersiz coord URL: \(httpBase)/api/_test-coord/\(key)")
@@ -119,6 +127,109 @@ final class IsimSehirUITests: XCTestCase {
         XCTFail(message)
     }
 
+    private func cycleBackgroundAndReturnToForeground(
+        _ app: XCUIApplication,
+        context: String,
+        backgroundTimeout: TimeInterval = 10,
+        foregroundDeadline: TimeInterval = 20
+    ) {
+        let initialState = app.state
+        guard initialState == .runningForeground else {
+            XCTFail("\(context): Arka plan geçişi öncesi uygulama ön planda değil (state=\(initialState.rawValue)).")
+            return
+        }
+
+        // 1) Press Home and verify the app genuinely enters background before re-activating.
+        XCUIDevice.shared.press(.home)
+        let bgDeadline = Date().addingTimeInterval(backgroundTimeout)
+        var enteredBackground = false
+        while Date() < bgDeadline {
+            let st = app.state
+            if st == .runningBackground || st == .runningBackgroundSuspended {
+                enteredBackground = true
+                break
+            }
+            if st == .notRunning {
+                XCTFail("\(context): Home sonrası uygulama kapandı (notRunning).")
+                return
+            }
+            let bgSlice = min(1.0, max(0.2, bgDeadline.timeIntervalSinceNow))
+            if app.wait(for: .runningBackground, timeout: bgSlice) {
+                enteredBackground = true
+                break
+            }
+        }
+        guard enteredBackground else {
+            XCTFail("\(context): Home sonrası uygulama arka plana geçmedi (state=\(app.state.rawValue)).")
+            return
+        }
+
+        // Brief realistic dwell in background before returning.
+        RunLoop.current.run(until: Date().addingTimeInterval(1.0))
+
+        // Hard pre-activate guard after dwell: never call activate() if the app died in background.
+        let postDwellState = app.state
+        guard postDwellState != .notRunning else {
+            XCTFail("\(context): Arka plan beklemesi sırasında uygulama kapandı (notRunning); activate() çağrılmadı.")
+            return
+        }
+
+        // 2) Bounded foreground activation without app.launch()/reset:
+        //    On busy CI Simulators, SpringBoard can coalesce the first activate() while
+        //    finishing Home/keyboard dismissal; retry activate() conservatively inside deadline
+        //    with a hard .notRunning check immediately before every activate().
+        let deadline = Date().addingTimeInterval(foregroundDeadline)
+        var attempts = 0
+        var stateTrace = [String]()
+        while Date() < deadline {
+            let preState = app.state
+            if preState == .notRunning {
+                XCTFail(
+                    "\(context): activate() öncesi uygulama kapandı " +
+                    "(notRunning, deneme=\(attempts + 1), trace=\(stateTrace.joined(separator: ",")))."
+                )
+                return
+            }
+            if attempts > 0 && preState == .runningForeground {
+                // Already foregrounded after a valid prior activation; confirm stable state instead of re-activating.
+                RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+                let stableState = app.state
+                XCTAssertEqual(
+                    stableState,
+                    .runningForeground,
+                    "\(context): Önceki aktivasyon sonrası ön plan durumu kararlı kalmadı (state=\(stableState.rawValue), trace=\(stateTrace.joined(separator: ",")))."
+                )
+                return
+            }
+
+            attempts += 1
+            app.activate()
+            let remaining = max(0.5, deadline.timeIntervalSinceNow)
+            let waitSlice = min(5.0, remaining)
+            if app.wait(for: .runningForeground, timeout: waitSlice) {
+                let confirmedState = app.state
+                XCTAssertEqual(
+                    confirmedState,
+                    .runningForeground,
+                    "\(context): wait(.runningForeground) sonrası durum değişti (state=\(confirmedState.rawValue))."
+                )
+                return
+            }
+            let postWaitState = app.state
+            stateTrace.append("attempt\(attempts)=pre(\(preState.rawValue))->post(\(postWaitState.rawValue))")
+            if postWaitState == .notRunning {
+                XCTFail("\(context): Arka plandan dönüşte uygulama kapandı (notRunning, trace=\(stateTrace.joined(separator: ","))).")
+                return
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+        }
+
+        XCTFail(
+            "\(context): Uygulama \(Int(foregroundDeadline)) sn içinde ön plana dönmedi " +
+            "(son durum=\(app.state.rawValue), deneme=\(attempts), trace=\(stateTrace.joined(separator: ",")))."
+        )
+    }
+
     func testColdLaunchAndRelaunchStability() {
         for cycle in 1...3 {
             let app = XCUIApplication()
@@ -180,10 +291,7 @@ final class IsimSehirUITests: XCTestCase {
         XCUIDevice.shared.orientation = .portrait
         XCTAssertTrue(createTab.waitForExistence(timeout: 5))
 
-        XCUIDevice.shared.press(.home)
-        RunLoop.current.run(until: Date().addingTimeInterval(1.0))
-        app.activate()
-        XCTAssertEqual(app.state, .runningForeground)
+        cycleBackgroundAndReturnToForeground(app, context: "HomeLifecycle")
         XCTAssertTrue(createTab.waitForExistence(timeout: 8))
     }
 
@@ -219,10 +327,7 @@ final class IsimSehirUITests: XCTestCase {
         let roundTimer = app.staticTexts["round-timer"]
         XCTAssertTrue(roundTimer.waitForExistence(timeout: 20), "Yerel relay tur ekranı açılmadı.")
 
-        XCUIDevice.shared.press(.home)
-        RunLoop.current.run(until: Date().addingTimeInterval(1.0))
-        app.activate()
-        XCTAssertEqual(app.state, .runningForeground)
+        cycleBackgroundAndReturnToForeground(app, context: "LocalRelayRound")
         XCTAssertTrue(roundTimer.waitForExistence(timeout: 10), "Arka plan sonrası tur ekranı korunmadı.")
 
         let answer0 = app.textFields["round-answer-0"]
@@ -316,13 +421,26 @@ final class IsimSehirUITests: XCTestCase {
         answer1.tap()
         answer1.typeText("\(p1)nkara")
 
-        // Background -> foreground mid-Round 1 preserves live round + draft
-        XCUIDevice.shared.press(.home)
-        RunLoop.current.run(until: Date().addingTimeInterval(1.0))
-        app.activate()
-        XCTAssertEqual(app.state, .runningForeground)
+        // Background -> foreground mid-Round 1 preserves live round, remaining timer, and both draft fields
+        let d1SecBeforeBg = parseRemainingSeconds(fromTimerLabel: roundTimer.label)
+        XCTAssertNotNil(d1SecBeforeBg, "Arka plan öncesi Tur 1 süresi okunamadı: \(roundTimer.label)")
+        cycleBackgroundAndReturnToForeground(app, context: "D1Round1Guest")
         XCTAssertTrue(roundTimer.waitForExistence(timeout: 12), "Arka plan sonrası Tur 1 korunmadı.")
-        XCTAssertEqual(answer0.value as? String, "\(p1)li", "Arka plan sonrası Tur 1 taslağı kayboldu.")
+        XCTAssertTrue(roundTimer.label.contains(lt1), "Arka plan sonrası Tur 1 harfi değişti: \(roundTimer.label)")
+        if let beforeSec = d1SecBeforeBg {
+            let afterSec = parseRemainingSeconds(fromTimerLabel: roundTimer.label)
+            XCTAssertNotNil(afterSec, "Arka plan sonrası Tur 1 süresi okunamadı: \(roundTimer.label)")
+            if let afterSec {
+                XCTAssertGreaterThan(afterSec, 0, "Arka plan sonrası Tur 1 süresi sıfırlanmamalı: \(roundTimer.label)")
+                XCTAssertLessThanOrEqual(
+                    afterSec,
+                    beforeSec + 1,
+                    "Arka plan sonrası Tur 1 süresi başa sarıldı (önce=\(beforeSec), sonra=\(afterSec))."
+                )
+            }
+        }
+        XCTAssertEqual(answer0.value as? String, "\(p1)li", "Arka plan sonrası Tur 1 1. taslak kayboldu.")
+        XCTAssertEqual(answer1.value as? String, "\(p1)nkara", "Arka plan sonrası Tur 1 2. taslak kayboldu.")
 
         tapScrollingIfNeeded(app.buttons["btn-submit"], in: app)
 
@@ -475,12 +593,24 @@ final class IsimSehirUITests: XCTestCase {
         XCTAssertNotEqual(lt2, lt1)
         try coordPost(httpBase, key: "d2-r2-host-started", payload: ["round": 2, "letter": lt2])
 
-        // Native Host background -> foreground lifecycle mid-Round 2
-        XCUIDevice.shared.press(.home)
-        RunLoop.current.run(until: Date().addingTimeInterval(1.0))
-        app.activate()
-        XCTAssertEqual(app.state, .runningForeground)
+        // Native Host background -> foreground lifecycle mid-Round 2 preserves round & monotonic timer
+        let d2SecBeforeBg = parseRemainingSeconds(fromTimerLabel: roundTimer.label)
+        XCTAssertNotNil(d2SecBeforeBg, "D2 arka plan öncesi Tur 2 süresi okunamadı: \(roundTimer.label)")
+        cycleBackgroundAndReturnToForeground(app, context: "D2Round2Host")
         XCTAssertTrue(roundTimer.waitForExistence(timeout: 12), "D2 Native Host arka plan sonrası Tur 2 korunmadı.")
+        XCTAssertTrue(roundTimer.label.contains(lt2), "D2 arka plan sonrası Tur 2 harfi değişti: \(roundTimer.label)")
+        if let beforeSec = d2SecBeforeBg {
+            let afterSec = parseRemainingSeconds(fromTimerLabel: roundTimer.label)
+            XCTAssertNotNil(afterSec, "D2 arka plan sonrası Tur 2 süresi okunamadı: \(roundTimer.label)")
+            if let afterSec {
+                XCTAssertGreaterThan(afterSec, 0, "D2 arka plan sonrası Tur 2 süresi sıfırlanmamalı: \(roundTimer.label)")
+                XCTAssertLessThanOrEqual(
+                    afterSec,
+                    beforeSec + 1,
+                    "D2 arka plan sonrası Tur 2 süresi başa sarıldı (önce=\(beforeSec), sonra=\(afterSec))."
+                )
+            }
+        }
 
         _ = coordWait(httpBase, key: "d2-r2-web-submitted", timeout: 60)
         answer0.tap()

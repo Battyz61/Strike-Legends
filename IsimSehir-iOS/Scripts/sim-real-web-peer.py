@@ -18,6 +18,7 @@ import json
 import os
 import pathlib
 import re
+import signal
 import struct
 import sys
 import time
@@ -33,6 +34,8 @@ except Exception as exc:  # pragma: no cover
 
 UUID_RE = re.compile(r"\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b")
 TOKEN_FIELD_RE = re.compile(r'("token"\s*:\s*)"[^"]*"')
+GUEST_KEY_RE = re.compile(r"\bgk_[0-9a-fA-F]{16,}\b")
+GUEST_KEY_FIELD_RE = re.compile(r'("guestKey"\s*:\s*)"[^"]*"')
 
 
 def utc_now() -> str:
@@ -41,7 +44,9 @@ def utc_now() -> str:
 
 def redact_secrets(text: str) -> str:
     redacted = TOKEN_FIELD_RE.sub(r'\1"[REDACTED_TOKEN]"', str(text))
-    return UUID_RE.sub("[REDACTED_TOKEN]", redacted)
+    redacted = GUEST_KEY_FIELD_RE.sub(r'\1"[REDACTED_GUEST_KEY]"', redacted)
+    redacted = UUID_RE.sub("[REDACTED_TOKEN]", redacted)
+    return GUEST_KEY_RE.sub("[REDACTED_GUEST_KEY]", redacted)
 
 
 def redact_obj(value):
@@ -50,7 +55,16 @@ def redact_obj(value):
     if isinstance(value, list):
         return [redact_obj(v) for v in value]
     if isinstance(value, dict):
-        return {k: ("[REDACTED_TOKEN]" if "token" in str(k).lower() else redact_obj(v)) for k, v in value.items()}
+        out = {}
+        for k, v in value.items():
+            kl = str(k).lower()
+            if "token" in kl:
+                out[k] = "[REDACTED_TOKEN]"
+            elif "guestkey" in kl:
+                out[k] = "[REDACTED_GUEST_KEY]"
+            else:
+                out[k] = redact_obj(v)
+        return out
     return value
 
 
@@ -207,6 +221,9 @@ async def run_anti_hijack_probes(port: int, base_http: str, code: str, target_na
     await ws_leg.close()
 
 
+_ACTIVE_LOGGERS: list["BrowserLogger"] = []
+
+
 class BrowserLogger:
     def __init__(self, out_dir: pathlib.Path, prefix: str):
         self.out_dir = out_dir
@@ -217,6 +234,7 @@ class BrowserLogger:
         self.page_errors: list[str] = []
         self.ping_count = 0
         self.pong_count = 0
+        _ACTIVE_LOGGERS.append(self)
 
     def note(self, message: str) -> None:
         line = f"[{self.prefix} {utc_now()}] {redact_secrets(message)}"
@@ -390,7 +408,7 @@ async def run_web_host_mode(
                 timeout=int(gameplay_timeout_s * 1000),
             )
             initial_guest_key = await page.evaluate(f"() => onlinePlayers[{json.dumps(guest_name)}].guestKey")
-            logger.note(f"guest_joined guest={guest_name} guestKey={initial_guest_key}")
+            logger.note(f"guest_joined guest={guest_name} guestKeyPresent={bool(initial_guest_key)}")
             await logger.screenshot(page, "lobby")
 
             # Start Round 1
@@ -460,7 +478,7 @@ async def run_web_host_mode(
                 timeout=int(gameplay_timeout_s * 1000),
             )
             await logger.screenshot(page, "round2-after-host-reload")
-            logger.note(f"round2_host_reloaded_and_guest_reconnected guestKey={initial_guest_key}")
+            logger.note("round2_host_reloaded_and_guest_reconnected guestKeyMatched=true")
 
             # Verify mid-round anti-hijack after Web Host reload
             phase = "round2_anti_hijack"
@@ -877,6 +895,17 @@ async def run_self_test(
 
 
 def main() -> int:
+    def _handle_sigterm(_signum, _frame):
+        for lg in list(_ACTIVE_LOGGERS):
+            try:
+                lg.note("terminated_by_sigterm")
+                lg.flush()
+            except Exception:
+                pass
+        raise SystemExit(143)
+
+    signal.signal(signal.SIGTERM, _handle_sigterm)
+
     parser = argparse.ArgumentParser(description="Real Chromium /oyun peer controller for local RoomRelay E2E")
     parser.add_argument("--mode", choices=["web-host", "web-guest", "self-test"], required=True)
     parser.add_argument("--port", type=int, required=True)
