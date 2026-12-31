@@ -321,6 +321,11 @@ def test_web_peer_parser_and_dry_run() -> None:
     assert parser_mod.parse_web_peer_ready('{"ready":true,"mode":"web-host","room":"123"}\n', "web-host") is None
     assert parser_mod.parse_web_peer_ready('{"ready":true,"mode":"web-guest"}\n', "web-guest") == "ready"
     assert parser_mod.parse_web_peer_ready('{"ready":false,"mode":"web-guest"}\n', "web-guest") is None
+    assert (
+        parser_mod.parse_web_peer_ready('{"ready":true,"mode":"web-host-lifecycle","room":"654321"}\n', "web-host-lifecycle")
+        == "654321"
+    )
+    assert parser_mod.parse_web_peer_ready('{"ready":true,"mode":"web-guest-lifecycle"}\n', "web-guest-lifecycle") == "ready"
 
     pw_python = os.environ.get("PLAYWRIGHT_PYTHON") or sys.executable
     repo_root = IOS_DIR.parent
@@ -355,10 +360,10 @@ def test_web_peer_parser_and_dry_run() -> None:
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/_test-coord/smoke-check", timeout=5) as resp:
                 assert json.loads(resp.read().decode("utf-8")) == {"ok": True}
 
-            # 1) Slow-startup + slow-foreground regression:
+            # 1) All 4 gates dry-run (D1_GAMEPLAY, D2_GAMEPLAY, D1_LIFECYCLE, D2_LIFECYCLE):
             #    startup_delay_s (24s) STRICTLY EXCEEDS gameplay_timeout (22s), while startup_timeout (35s) accommodates startup;
             #    fg_delay_s (18s) STRICTLY EXCEEDS the 15s product rush countdown while staying inside gameplay_timeout (22s),
-            #    proving Web Host waits for validated d1-r1-foreground-verified before clicking #finishBtn!
+            #    proving BOTH lifecycle gates hold submission until validated foreground-verified handshake arrives!
             res = subprocess.run(
                 [
                     pw_python,
@@ -382,20 +387,33 @@ def test_web_peer_parser_and_dry_run() -> None:
                 cwd=str(repo_root),
                 capture_output=True,
                 text=True,
-                timeout=180,
+                timeout=240,
             )
-            assert res.returncode == 0, f"Slow-startup/slow-fg real-web dry-run failed (rc={res.returncode}):\nSTDOUT:\n{res.stdout}\nSTDERR:\n{res.stderr}"
+            assert res.returncode == 0, f"4-gate real-web dry-run failed (rc={res.returncode}):\nSTDOUT:\n{res.stdout}\nSTDERR:\n{res.stderr}"
             assert "PASS [RealWeb:web-host]" in res.stdout
             assert "PASS [RealWeb:web-guest]" in res.stdout
+            assert "PASS [RealWeb:web-host-lifecycle]" in res.stdout
+            assert "PASS [RealWeb:web-guest-lifecycle]" in res.stdout
             assert "PASS [RealWeb:self-test]" in res.stdout
             assert "startup_delay_s=24.0" in res.stdout
             assert "fg_delay_s=18.0" in res.stdout
-            assert "round1_foreground_verified" in res.stdout
+            assert "round1_peer_ready_to_submit_verified" in res.stdout
             assert "round2_peer_ready_to_submit_verified" in res.stdout
-            assert (out_dir / "d1-web-host-browser.log").exists()
-            assert (out_dir / "d2-web-guest-browser.log").exists()
-            assert (out_dir / "d1-web-host-round2-results.png").exists()
-            assert (out_dir / "d2-web-guest-round2-results.png").exists()
+            assert "round1_host_ready_to_submit_verified" in res.stdout
+            assert "round2_host_ready_to_submit_verified" in res.stdout
+            assert "d1_lifecycle_foreground_verified bgProof=app_state_bg" in res.stdout
+            assert "d2_lifecycle_foreground_verified bgProof=springboard_icons" in res.stdout
+            for fname in [
+                "d1-web-host-browser.log",
+                "d2-web-guest-browser.log",
+                "d1-lc-web-host-browser.log",
+                "d2-lc-web-guest-browser.log",
+                "d1-web-host-round2-results.png",
+                "d2-web-guest-round2-results.png",
+                "d1-lc-web-host-round1-results.png",
+                "d2-lc-web-guest-round1-results.png",
+            ]:
+                assert (out_dir / fname).exists(), f"Missing artifact: {fname}"
 
             # Negative redaction regression: raw UUID tokens AND raw guestKey (gk_...) MUST NOT appear in stdout or browser logs!
             import re
@@ -405,6 +423,8 @@ def test_web_peer_parser_and_dry_run() -> None:
                 ("self-test stdout", res.stdout),
                 ("d1-web-host-browser.log", (out_dir / "d1-web-host-browser.log").read_text(encoding="utf-8")),
                 ("d2-web-guest-browser.log", (out_dir / "d2-web-guest-browser.log").read_text(encoding="utf-8")),
+                ("d1-lc-web-host-browser.log", (out_dir / "d1-lc-web-host-browser.log").read_text(encoding="utf-8")),
+                ("d2-lc-web-guest-browser.log", (out_dir / "d2-lc-web-guest-browser.log").read_text(encoding="utf-8")),
             ]:
                 assert not uuid_pat.search(content), f"Raw UUID token leaked in {label}"
                 assert not gk_pat.search(content), f"Raw guestKey (gk_...) leaked in {label}"
@@ -418,42 +438,53 @@ def test_web_peer_parser_and_dry_run() -> None:
             assert redacted_dict == {"guestKey": "[REDACTED_GUEST_KEY]", "hostToken": "[REDACTED_TOKEN]"}
 
             # Phase handshake validator unit checks (valid + fail-closed invalid cases)
-            valid_r1 = {
+            valid_ready_r1 = {"round": 1, "letter": "A", "answersTyped": True, "timerSec": 80}
+            assert web_mod.validate_peer_ready_handshake(valid_ready_r1, 1, "A", "d1-r1-peer-ready-to-submit", require_timer=True) == valid_ready_r1
+            assert web_mod.validate_peer_ready_handshake({"round": 2, "letter": "B", "answersTyped": True}, 2, "B", "d1-r2-peer-ready-to-submit")["round"] == 2
+            for bad_ready in [
+                None,
+                {},
+                {"round": 2, "letter": "A", "answersTyped": True, "timerSec": 80},
+                {"round": True, "letter": "A", "answersTyped": True, "timerSec": 80},
+                {"round": 1, "letter": "Z", "answersTyped": True, "timerSec": 80},
+                {"round": 1, "letter": "A", "answersTyped": False, "timerSec": 80},
+                {"round": 1, "letter": "A", "answersTyped": True, "timerSec": 0},
+                {"round": 1, "letter": "A", "answersTyped": True, "timerSec": True},
+            ]:
+                try:
+                    web_mod.validate_peer_ready_handshake(bad_ready, 1, "A", "d1-r1-peer-ready-to-submit", require_timer=True)
+                    raise AssertionError(f"Expected ValueError for bad ready handshake: {bad_ready}")
+                except ValueError as err:
+                    assert "INVALID_PHASE_HANDSHAKE" in str(err)
+
+            valid_lc = {
                 "round": 1,
                 "letter": "A",
                 "foregroundVerified": True,
                 "draftsVerified": True,
                 "timerBeforeSec": 80,
                 "timerAfterSec": 72,
+                "bgProof": "app_state_bg",
             }
-            assert web_mod.validate_d1_r1_foreground_handshake(valid_r1, "A") == valid_r1
-            assert web_mod.validate_d1_r2_ready_handshake({"round": 2, "letter": "B", "answersTyped": True}, "B")["round"] == 2
-            for bad_r1 in [
+            assert web_mod.validate_foreground_lifecycle_handshake(valid_lc, 1, "A", "d1-lc-r1-foreground-verified") == valid_lc
+            assert web_mod.validate_foreground_lifecycle_handshake(
+                {**valid_lc, "bgProof": "springboard_icons"}, 1, "A", "d2-lc-r1-foreground-verified"
+            )["bgProof"] == "springboard_icons"
+            for bad_lc in [
                 None,
                 {},
-                {**valid_r1, "round": 2},
-                {**valid_r1, "round": True},
-                {**valid_r1, "letter": "Z"},
-                {**valid_r1, "foregroundVerified": False},
-                {**valid_r1, "draftsVerified": False},
-                {**valid_r1, "timerBeforeSec": True},
-                {**valid_r1, "timerAfterSec": 0},
-                {**valid_r1, "timerAfterSec": 85},
+                {**valid_lc, "round": 2},
+                {**valid_lc, "letter": "Z"},
+                {**valid_lc, "foregroundVerified": False},
+                {**valid_lc, "draftsVerified": False},
+                {**valid_lc, "timerAfterSec": 0},
+                {**valid_lc, "timerAfterSec": 85},
+                {**valid_lc, "bgProof": ""},
+                {**valid_lc, "bgProof": "waived"},
             ]:
                 try:
-                    web_mod.validate_d1_r1_foreground_handshake(bad_r1, "A")
-                    raise AssertionError(f"Expected ValueError for bad R1 handshake: {bad_r1}")
-                except ValueError as err:
-                    assert "INVALID_PHASE_HANDSHAKE" in str(err)
-            for bad_r2 in [
-                None,
-                {"round": 1, "letter": "B", "answersTyped": True},
-                {"round": 2, "letter": "C", "answersTyped": True},
-                {"round": 2, "letter": "B", "answersTyped": False},
-            ]:
-                try:
-                    web_mod.validate_d1_r2_ready_handshake(bad_r2, "B")
-                    raise AssertionError(f"Expected ValueError for bad R2 handshake: {bad_r2}")
+                    web_mod.validate_foreground_lifecycle_handshake(bad_lc, 1, "A", "d1-lc-r1-foreground-verified")
+                    raise AssertionError(f"Expected ValueError for bad lifecycle handshake: {bad_lc}")
                 except ValueError as err:
                     assert "INVALID_PHASE_HANDSHAKE" in str(err)
 
@@ -522,10 +553,13 @@ def test_web_peer_parser_and_dry_run() -> None:
                 except subprocess.TimeoutExpired:
                     relay2.kill()
 
-            # 3) Live fail-closed tests for INVALID and MISSING d1-r1-foreground-verified phase handshake
-            async def _run_live_handshake_fail_case(case_name: str) -> None:
-                out_case = pathlib.Path(tmpdir) / f"fail-handshake-{case_name}"
-                rlog = pathlib.Path(tmpdir) / f"relay-hs-{case_name}.log"
+            # 3) Live fail-closed tests for INVALID and MISSING phase handshakes (gameplay ready + lifecycle foreground)
+            async def _run_live_handshake_fail_case(case_name: str, mode_name: str) -> None:
+                is_lc = mode_name == "web-host-lifecycle"
+                prefix = "d1-lc" if is_lc else "d1"
+                guest = "SimGuestLC" if is_lc else "SimGuest"
+                out_case = pathlib.Path(tmpdir) / f"fail-hs-{mode_name}-{case_name}"
+                rlog = pathlib.Path(tmpdir) / f"relay-hs-{mode_name}-{case_name}.log"
                 with open(rlog, "w", encoding="utf-8") as rfh:
                     rproc = subprocess.Popen(
                         ["node", str(SCRIPTS_DIR / "local-relay-server.mjs")],
@@ -549,11 +583,13 @@ def test_web_peer_parser_and_dry_run() -> None:
                             "-u",
                             str(SCRIPTS_DIR / "sim-real-web-peer.py"),
                             "--mode",
-                            "web-host",
+                            mode_name,
                             "--port",
                             str(cport),
                             "--output-dir",
                             str(out_case),
+                            "--guest-name",
+                            guest,
                             "--startup-timeout",
                             "15",
                             "--gameplay-timeout",
@@ -565,40 +601,54 @@ def test_web_peer_parser_and_dry_run() -> None:
                         text=True,
                     )
                     base_http = f"http://127.0.0.1:{cport}"
-                    ready_info = await web_mod.coord_wait(base_http, "d1-web-host-ready", timeout_s=15.0)
+                    ready_info = await web_mod.coord_wait(base_http, f"{prefix}-web-host-ready", timeout_s=15.0)
                     code = ready_info["roomCode"]
                     await asyncio.to_thread(
                         web_mod.coord_post,
                         base_http,
-                        "d1-peer-entering",
-                        {"entering": True, "guestName": "SimGuest", "roomCode": code},
+                        f"{prefix}-peer-entering",
+                        {"entering": True, "guestName": guest, "roomCode": code},
                     )
                     ws = await LoopbackWS.connect("127.0.0.1", cport, f"/api/room-relay/{code}", base_http)
                     await ws.send_json({"type": "hello", "role": "guest", "token": "11111111-2222-3333-4444-555555555555"})
                     assert json.loads(await ws.recv_text(5))["type"] == "ready"
-                    await ws.send_json({"type": "data", "data": {"type": "join", "name": "SimGuest", "avatar": 1}})
-                    r1_info = await web_mod.coord_wait(base_http, "d1-r1-web-started", timeout_s=15.0)
+                    await ws.send_json({"type": "data", "data": {"type": "join", "name": guest, "avatar": 1}})
+                    r1_info = await web_mod.coord_wait(base_http, f"{prefix}-r1-web-started", timeout_s=15.0)
                     if case_name == "invalid":
-                        await asyncio.to_thread(
-                            web_mod.coord_post,
-                            base_http,
-                            "d1-r1-foreground-verified",
-                            {
-                                "round": 1,
-                                "letter": "WRONG_" + str(r1_info["letter"]),
-                                "foregroundVerified": False,
-                                "draftsVerified": True,
-                                "timerBeforeSec": 80,
-                                "timerAfterSec": 90,
-                            },
-                        )
+                        if is_lc:
+                            await asyncio.to_thread(
+                                web_mod.coord_post,
+                                base_http,
+                                "d1-lc-r1-foreground-verified",
+                                {
+                                    "round": 1,
+                                    "letter": str(r1_info["letter"]),
+                                    "foregroundVerified": True,
+                                    "draftsVerified": True,
+                                    "timerBeforeSec": 80,
+                                    "timerAfterSec": 75,
+                                    "bgProof": "waived",
+                                },
+                            )
+                        else:
+                            await asyncio.to_thread(
+                                web_mod.coord_post,
+                                base_http,
+                                "d1-r1-peer-ready-to-submit",
+                                {
+                                    "round": 1,
+                                    "letter": "WRONG_" + str(r1_info["letter"]),
+                                    "answersTyped": False,
+                                    "timerSec": 0,
+                                },
+                            )
                     deadline = time.monotonic() + 20.0
                     while time.monotonic() < deadline and wproc.poll() is None:
                         await asyncio.sleep(0.2)
-                    assert wproc.poll() is not None, f"web-host did not exit fail-closed for {case_name} handshake"
-                    assert wproc.returncode != 0, f"web-host unexpectedly exited 0 for {case_name} handshake"
-                    diag_text = (out_case / "d1-web-host-diag.json").read_text(encoding="utf-8")
-                    log_text = (out_case / "d1-web-host-browser.log").read_text(encoding="utf-8")
+                    assert wproc.poll() is not None, f"{mode_name} did not exit fail-closed for {case_name} handshake"
+                    assert wproc.returncode != 0, f"{mode_name} unexpectedly exited 0 for {case_name} handshake"
+                    diag_text = (out_case / f"{prefix}-web-host-diag.json").read_text(encoding="utf-8")
+                    log_text = (out_case / f"{prefix}-web-host-browser.log").read_text(encoding="utf-8")
                     diag = json.loads(diag_text)
                     expected_tag = "INVALID_PHASE_HANDSHAKE" if case_name == "invalid" else "PHASE_HANDSHAKE_TIMEOUT"
                     assert expected_tag in diag.get("error", ""), f"Expected {expected_tag}, got {diag}"
@@ -622,12 +672,13 @@ def test_web_peer_parser_and_dry_run() -> None:
                     except subprocess.TimeoutExpired:
                         rproc.kill()
 
-            asyncio.run(_run_live_handshake_fail_case("invalid"))
-            asyncio.run(_run_live_handshake_fail_case("missing"))
+            asyncio.run(_run_live_handshake_fail_case("invalid", "web-host"))
+            asyncio.run(_run_live_handshake_fail_case("invalid", "web-host-lifecycle"))
+            asyncio.run(_run_live_handshake_fail_case("missing", "web-host-lifecycle"))
 
             print(
-                "PASS real Chromium /oyun slow-startup (24s>22s) + slow-foreground (18s>15s rush) dry-run, "
-                "fail-closed startup/invalid/missing phase handshakes & token/guestKey redaction"
+                "PASS real Chromium /oyun 4-gate dry-run (24s>22s startup, 18s>15s rush fg delay), "
+                "fail-closed startup/invalid/missing gameplay & lifecycle handshakes & token/guestKey redaction"
             )
         finally:
             relay_proc.terminate()
@@ -861,12 +912,23 @@ def test_no_silent_skip_in_script() -> None:
     assert "TEST_RUNNER_ISIMSEHIR_REQUIRE_REAL_WEB_E2E=1" in script_text
     assert "testRealWebHostWithNativeGuestTwoRoundsReconnectAndLeave" in script_text
     assert "testRealNativeHostWithWebGuestTwoRoundsReconnectAndLeave" in script_text
+    assert "testRealWebHostWithNativeGuestLifecycleBackgroundAndScore" in script_text
+    assert "testRealNativeHostWithWebGuestLifecycleBackgroundAndScore" in script_text
     assert "--startup-timeout" in script_text and "--gameplay-timeout" in script_text
     assert "summary.json" in script_text
-    assert "run_direction_1" in script_text and "run_direction_2" in script_text
+    assert "GITHUB_STEP_SUMMARY" in script_text
+    assert "extract_failure_instant_diag" in script_text
+    assert "-resultBundlePath" in script_text
+    assert 'GATE_RESULT[d1_gameplay]=' in script_text
+    assert 'GATE_RESULT[d2_gameplay]=' in script_text
+    assert 'GATE_RESULT[d1_lifecycle]=' in script_text
+    assert 'GATE_RESULT[d2_lifecycle]=' in script_text
+    assert 'GATE_RESULT[overall]=' in script_text
     assert "import playwright" in script_text
 
     uitest_text = (IOS_DIR / "UITests" / "IsimSehirUITests.swift").read_text(encoding="utf-8")
+    assert "func captureFailureInstant(" in uitest_text
+    assert "XCUIScreen.main.screenshot()" in uitest_text
     assert "func cycleBackgroundAndReturnToForeground(" in uitest_text
     assert "app.wait(for: .runningBackground" in uitest_text
     assert "app.wait(for: .runningForeground" in uitest_text
@@ -879,7 +941,7 @@ def test_no_silent_skip_in_script() -> None:
     helper_code = "\n".join(helper_code_lines)
     assert ".launch(" not in helper_code, "Background recovery helper must NEVER call app.launch()"
     assert ".terminate(" not in helper_code, "Background recovery helper must NEVER call app.terminate()"
-    assert "guard enteredBackground else" in helper_code, "Background establishment failure must guard and return"
+    assert "guard !bgProof.isEmpty else" in helper_code, "Background establishment failure must guard and return"
     assert "postDwellState != .notRunning" in helper_code, "Must guard .notRunning immediately after background dwell"
     assert "preState == .notRunning" in helper_code, "Must guard .notRunning immediately before each activate()"
     assert helper_code.index("preState == .notRunning") < helper_code.index("app.activate()"), (
@@ -888,28 +950,48 @@ def test_no_silent_skip_in_script() -> None:
     assert "attempts > 0 && preState == .runningForeground" in helper_code, (
         "Must verify stable foreground state instead of re-activating after a valid prior activation"
     )
+    assert 'com.apple.springboard' in helper_code, "Must check observable SpringBoard foreground indicator when state disagrees"
 
-    # Verify all background/foreground cycles go through cycleBackgroundAndReturnToForeground + preserve drafts & timer
+    # Verify all Home/activate calls go through cycleBackgroundAndReturnToForeground
     assert uitest_text.count("XCUIDevice.shared.press(.home)") == 1, "All Home presses must go through cycleBackgroundAndReturnToForeground"
     assert uitest_text.count("app.activate()") == 1, "All app.activate() calls must go through cycleBackgroundAndReturnToForeground"
-    assert 'cycleBackgroundAndReturnToForeground(app, context: "D1Round1Guest")' in uitest_text
-    assert 'cycleBackgroundAndReturnToForeground(app, context: "D2Round2Host")' in uitest_text
-    assert 'parseRemainingSeconds(fromTimerLabel:' in uitest_text
-    assert 'answer1.value as? String' in uitest_text
-    assert '"d1-r1-foreground-verified"' in uitest_text
-    assert '"d1-r2-peer-ready-to-submit"' in uitest_text
 
-    # Verify sim-real-web-peer.py validates both D1 phase handshakes BEFORE clicking #finishBtn in R1 & R2
+    # Verify gameplay gates have ZERO Home transition dependency while lifecycle gates explicitly test it!
+    d1_gp = uitest_text.split("func testRealWebHostWithNativeGuestTwoRoundsReconnectAndLeave()", 1)[1].split(
+        "func testRealNativeHostWithWebGuestTwoRoundsReconnectAndLeave()", 1
+    )[0]
+    d2_gp = uitest_text.split("func testRealNativeHostWithWebGuestTwoRoundsReconnectAndLeave()", 1)[1].split(
+        "func testRealWebHostWithNativeGuestLifecycleBackgroundAndScore()", 1
+    )[0]
+    d1_lc = uitest_text.split("func testRealWebHostWithNativeGuestLifecycleBackgroundAndScore()", 1)[1].split(
+        "func testRealNativeHostWithWebGuestLifecycleBackgroundAndScore()", 1
+    )[0]
+    d2_lc = uitest_text.split("func testRealNativeHostWithWebGuestLifecycleBackgroundAndScore()", 1)[1]
+
+    assert "cycleBackgroundAndReturnToForeground(" not in d1_gp, "D1_GAMEPLAY must NOT depend on Home transition"
+    assert "cycleBackgroundAndReturnToForeground(" not in d2_gp, "D2_GAMEPLAY must NOT depend on Home transition"
+    assert '"d1-r1-peer-ready-to-submit"' in d1_gp and '"d1-r2-peer-ready-to-submit"' in d1_gp
+    assert '"d2-r1-host-ready-to-submit"' in d2_gp and '"d2-r2-host-ready-to-submit"' in d2_gp
+
+    assert 'context: "D1LifecycleGuest"' in d1_lc and '"d1-lc-r1-foreground-verified"' in d1_lc
+    assert 'answer0.value as? String' in d1_lc and 'answer1.value as? String' in d1_lc
+    assert 'context: "D2LifecycleHost"' in d2_lc and '"d2-lc-r1-foreground-verified"' in d2_lc
+    assert 'answer0.value as? String' in d2_lc and 'answer1.value as? String' in d2_lc
+
+    # Verify sim-real-web-peer.py validates handshakes BEFORE clicking #finishBtn across all 4 gates
     peer_text = (SCRIPTS_DIR / "sim-real-web-peer.py").read_text(encoding="utf-8")
-    r1_block = peer_text.split('phase = "round1_fill_and_wait_foreground_verified"', 1)[1].split('phase = "round1_wait_peer_done"', 1)[0]
-    assert 'validate_d1_r1_foreground_handshake(' in r1_block
-    assert r1_block.index('validate_d1_r1_foreground_handshake(') < r1_block.index('await page.click("#finishBtn")')
-    r2_block = peer_text.split('phase = "round2_wait_peer_ready_to_submit"', 1)[1].split('phase = "explicit_leave"', 1)[0]
-    assert 'validate_d1_r2_ready_handshake(' in r2_block
-    assert r2_block.index('validate_d1_r2_ready_handshake(') < r2_block.index('await page.click("#finishBtn")')
+    d1_r1 = peer_text.split('phase = "round1_wait_peer_ready_to_submit"', 1)[1].split('phase = "round1_wait_peer_done"', 1)[0]
+    assert d1_r1.index('validate_peer_ready_handshake(') < d1_r1.index('await page.click("#finishBtn")')
+    d1_r2 = peer_text.split('phase = "round2_wait_peer_ready_to_submit"', 1)[1].split('phase = "explicit_leave"', 1)[0]
+    assert d1_r2.index('validate_peer_ready_handshake(') < d1_r2.index('await page.click("#finishBtn")')
+    d2_r1 = peer_text.split('phase = "round1_wait_host_ready_to_submit"', 1)[1].split('phase = "round2_wait_host_ready_to_submit"', 1)[0]
+    assert d2_r1.index('validate_peer_ready_handshake(') < d2_r1.index('await page.click("#finishBtn")')
+    d2_r2 = peer_text.split('phase = "round2_wait_host_ready_to_submit"', 1)[1].split('phase = "wait_host_explicit_leave"', 1)[0]
+    assert d2_r2.index('validate_peer_ready_handshake(') < d2_r2.index('await page.click("#finishBtn")')
+    assert peer_text.count('validate_foreground_lifecycle_handshake(') >= 2
     print(
-        "PASS check-sim-smoke.sh, sim-real-web-peer.py & IsimSehirUITests enforce hard prerequisites, "
-        "pre-activate guards, D1 R1/R2 phase handshakes, monotonic timer/draft checks, independent D1/D2 reporting & no silent skip"
+        "PASS check-sim-smoke.sh, sim-real-web-peer.py & IsimSehirUITests enforce 4 independent required gates, "
+        "failure-instant diagnostics, pre-activate guards, gameplay/lifecycle handshakes, aggregate fail & no silent skip"
     )
 
 

@@ -72,7 +72,7 @@ def parse_web_peer_ready(raw_text: str, expected_mode: str) -> str | None:
             continue
         if obj.get("ready") is not True or obj.get("mode") != expected_mode:
             continue
-        if expected_mode == "web-host":
+        if expected_mode in ("web-host", "web-host-lifecycle"):
             room = obj.get("room") or obj.get("roomCode")
             if isinstance(room, str) and len(room) == 6 and room.isdigit():
                 return room
@@ -83,7 +83,11 @@ def parse_web_peer_ready(raw_text: str, expected_mode: str) -> str | None:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Parse readiness JSON lines from simulator relay logs.")
-    parser.add_argument("--mode", choices=("relay", "peer", "web-host", "web-guest"), required=True)
+    parser.add_argument(
+        "--mode",
+        choices=("relay", "peer", "web-host", "web-guest", "web-host-lifecycle", "web-guest-lifecycle"),
+        required=True,
+    )
     parser.add_argument("--room", default=None, help="Expected 6-digit room code (for --mode peer)")
     parser.add_argument("log_path", help="Path to log file")
     args = parser.parse_args(argv)
@@ -101,7 +105,7 @@ def main(argv: list[str] | None = None) -> int:
         print(port)
         return 0
 
-    if args.mode in ("web-host", "web-guest"):
+    if args.mode in ("web-host", "web-guest", "web-host-lifecycle", "web-guest-lifecycle"):
         val = parse_web_peer_ready(raw_text, expected_mode=args.mode)
         if val is None:
             return 1

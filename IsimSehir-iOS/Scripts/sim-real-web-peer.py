@@ -141,41 +141,64 @@ def parse_timer_seconds(timer_text: str) -> int | None:
     return int(match.group(1))
 
 
-def validate_d1_r1_foreground_handshake(payload: object, expected_letter: str) -> dict:
+VALID_BG_PROOFS = ("app_state_bg", "springboard_icons")
+
+
+def validate_peer_ready_handshake(
+    payload: object,
+    expected_round: int,
+    expected_letter: str,
+    key_name: str,
+    require_timer: bool = False,
+) -> dict:
     if not isinstance(payload, dict):
-        raise ValueError("INVALID_PHASE_HANDSHAKE(d1-r1-foreground-verified): payload must be a JSON object")
-    if not _is_exact_int(payload.get("round")) or payload.get("round") != 1:
-        raise ValueError(f"INVALID_PHASE_HANDSHAKE(d1-r1-foreground-verified): expected round=1, got {payload.get('round')!r}")
+        raise ValueError(f"INVALID_PHASE_HANDSHAKE({key_name}): payload must be a JSON object")
+    if not _is_exact_int(payload.get("round")) or payload.get("round") != expected_round:
+        raise ValueError(
+            f"INVALID_PHASE_HANDSHAKE({key_name}): expected round={expected_round}, got {payload.get('round')!r}"
+        )
     letter = payload.get("letter")
     if not isinstance(letter, str) or not letter or letter != expected_letter:
-        raise ValueError(f"INVALID_PHASE_HANDSHAKE(d1-r1-foreground-verified): letter mismatch {letter!r} != {expected_letter!r}")
-    if payload.get("foregroundVerified") is not True:
-        raise ValueError("INVALID_PHASE_HANDSHAKE(d1-r1-foreground-verified): foregroundVerified must be true")
-    if payload.get("draftsVerified") is not True:
-        raise ValueError("INVALID_PHASE_HANDSHAKE(d1-r1-foreground-verified): draftsVerified must be true")
-    before_sec = payload.get("timerBeforeSec")
-    after_sec = payload.get("timerAfterSec")
-    if not _is_exact_int(before_sec) or not _is_exact_int(after_sec):
-        raise ValueError("INVALID_PHASE_HANDSHAKE(d1-r1-foreground-verified): timerBeforeSec/timerAfterSec must be integers")
-    if before_sec <= 0 or after_sec <= 0:
-        raise ValueError(f"INVALID_PHASE_HANDSHAKE(d1-r1-foreground-verified): timer values must be > 0 ({before_sec}->{after_sec})")
-    if after_sec > before_sec + 1:
-        raise ValueError(
-            f"INVALID_PHASE_HANDSHAKE(d1-r1-foreground-verified): timer appears reset ({before_sec} -> {after_sec})"
-        )
+        raise ValueError(f"INVALID_PHASE_HANDSHAKE({key_name}): letter mismatch {letter!r} != {expected_letter!r}")
+    if payload.get("answersTyped") is not True:
+        raise ValueError(f"INVALID_PHASE_HANDSHAKE({key_name}): answersTyped must be true")
+    if require_timer:
+        timer_sec = payload.get("timerSec")
+        if not _is_exact_int(timer_sec) or timer_sec <= 0:
+            raise ValueError(f"INVALID_PHASE_HANDSHAKE({key_name}): timerSec must be a positive integer, got {timer_sec!r}")
     return payload
 
 
-def validate_d1_r2_ready_handshake(payload: object, expected_letter: str) -> dict:
+def validate_foreground_lifecycle_handshake(
+    payload: object,
+    expected_round: int,
+    expected_letter: str,
+    key_name: str,
+) -> dict:
     if not isinstance(payload, dict):
-        raise ValueError("INVALID_PHASE_HANDSHAKE(d1-r2-peer-ready-to-submit): payload must be a JSON object")
-    if not _is_exact_int(payload.get("round")) or payload.get("round") != 2:
-        raise ValueError(f"INVALID_PHASE_HANDSHAKE(d1-r2-peer-ready-to-submit): expected round=2, got {payload.get('round')!r}")
+        raise ValueError(f"INVALID_PHASE_HANDSHAKE({key_name}): payload must be a JSON object")
+    if not _is_exact_int(payload.get("round")) or payload.get("round") != expected_round:
+        raise ValueError(
+            f"INVALID_PHASE_HANDSHAKE({key_name}): expected round={expected_round}, got {payload.get('round')!r}"
+        )
     letter = payload.get("letter")
     if not isinstance(letter, str) or not letter or letter != expected_letter:
-        raise ValueError(f"INVALID_PHASE_HANDSHAKE(d1-r2-peer-ready-to-submit): letter mismatch {letter!r} != {expected_letter!r}")
-    if payload.get("answersTyped") is not True:
-        raise ValueError("INVALID_PHASE_HANDSHAKE(d1-r2-peer-ready-to-submit): answersTyped must be true")
+        raise ValueError(f"INVALID_PHASE_HANDSHAKE({key_name}): letter mismatch {letter!r} != {expected_letter!r}")
+    if payload.get("foregroundVerified") is not True:
+        raise ValueError(f"INVALID_PHASE_HANDSHAKE({key_name}): foregroundVerified must be true")
+    if payload.get("draftsVerified") is not True:
+        raise ValueError(f"INVALID_PHASE_HANDSHAKE({key_name}): draftsVerified must be true")
+    before_sec = payload.get("timerBeforeSec")
+    after_sec = payload.get("timerAfterSec")
+    if not _is_exact_int(before_sec) or not _is_exact_int(after_sec):
+        raise ValueError(f"INVALID_PHASE_HANDSHAKE({key_name}): timerBeforeSec/timerAfterSec must be integers")
+    if before_sec <= 0 or after_sec <= 0:
+        raise ValueError(f"INVALID_PHASE_HANDSHAKE({key_name}): timer values must be > 0 ({before_sec}->{after_sec})")
+    if after_sec > before_sec + 1:
+        raise ValueError(f"INVALID_PHASE_HANDSHAKE({key_name}): timer appears reset ({before_sec} -> {after_sec})")
+    bg_proof = payload.get("bgProof")
+    if not isinstance(bg_proof, str) or bg_proof not in VALID_BG_PROOFS:
+        raise ValueError(f"INVALID_PHASE_HANDSHAKE({key_name}): invalid bgProof {bg_proof!r}")
     return payload
 
 
@@ -474,25 +497,28 @@ async def run_web_host_mode(
             )
 
             # Fill Round 1 answers: duplicate cat 0 (5 pts) + unique cat 1 (10 pts) = 15 pts
-            # Do NOT click #finishBtn yet so the legitimate 15s rush countdown does not expire
-            # while Native Guest is still cycling background -> foreground and asserting drafts/timer.
-            phase = "round1_fill_and_wait_foreground_verified"
+            # Do NOT click #finishBtn yet so the legitimate 15s rush countdown does not fire
+            # before Native Guest has typed & verified BOTH drafts.
+            phase = "round1_wait_peer_ready_to_submit"
             await page.fill("#answers input[data-cat='İsim']", f"{p1}li")
             await page.fill("#answers input[data-cat='Şehir']", f"{p1}dana")
             await logger.screenshot(page, "round1")
 
-            fg_handshake = await coord_wait(
+            r1_ready = await coord_wait(
                 base_http,
-                "d1-r1-foreground-verified",
+                "d1-r1-peer-ready-to-submit",
                 timeout_s=gameplay_timeout_s,
                 phase_label="PHASE_HANDSHAKE_TIMEOUT",
                 logger=logger,
             )
-            validate_d1_r1_foreground_handshake(fg_handshake, lt1)
-            logger.note(
-                f"round1_foreground_verified timerBeforeSec={fg_handshake['timerBeforeSec']} "
-                f"timerAfterSec={fg_handshake['timerAfterSec']}"
+            validate_peer_ready_handshake(
+                r1_ready,
+                expected_round=1,
+                expected_letter=lt1,
+                key_name="d1-r1-peer-ready-to-submit",
+                require_timer=True,
             )
+            logger.note(f"round1_peer_ready_to_submit_verified timerSec={r1_ready['timerSec']}")
 
             phase = "round1_submit_and_vote"
             await page.wait_for_selector("#finishBtn:visible", timeout=5000)
@@ -564,7 +590,12 @@ async def run_web_host_mode(
                 phase_label="PHASE_HANDSHAKE_TIMEOUT",
                 logger=logger,
             )
-            validate_d1_r2_ready_handshake(r2_ready, lt2)
+            validate_peer_ready_handshake(
+                r2_ready,
+                expected_round=2,
+                expected_letter=lt2,
+                key_name="d1-r2-peer-ready-to-submit",
+            )
             logger.note("round2_peer_ready_to_submit_verified")
 
             phase = "round2_submit_and_vote"
@@ -739,10 +770,30 @@ async def run_web_guest_mode(
             phase = "round1_anti_hijack"
             await run_anti_hijack_probes(port, base_http, code, guest_name)
 
+            # Signal reload/anti-hijack done, then wait for Native Host readiness after BOTH drafts typed
+            # so Web Guest does not trigger an early 15s rush while Native Host is typing.
+            phase = "round1_wait_host_ready_to_submit"
+            await asyncio.to_thread(coord_post, base_http, "d2-r1-web-ready-after-reload", {"ready": True, "round": 1})
+            d2_r1_ready = await coord_wait(
+                base_http,
+                "d2-r1-host-ready-to-submit",
+                timeout_s=gameplay_timeout_s,
+                phase_label="PHASE_HANDSHAKE_TIMEOUT",
+                logger=logger,
+            )
+            validate_peer_ready_handshake(
+                d2_r1_ready,
+                expected_round=1,
+                expected_letter=lt1,
+                key_name="d2-r1-host-ready-to-submit",
+                require_timer=True,
+            )
+            logger.note(f"round1_host_ready_to_submit_verified timerSec={d2_r1_ready['timerSec']}")
+
             # Submit Round 1 once
             phase = "round1_submit_and_vote"
+            await page.wait_for_selector("#finishBtn:visible", timeout=5000)
             await page.click("#finishBtn")
-            await asyncio.to_thread(coord_post, base_http, "d2-r1-web-submitted", {"submitted": True})
 
             await page.wait_for_selector(".vote-player:visible", timeout=int(gameplay_timeout_s * 1000))
             await logger.screenshot(page, "round1-voting")
@@ -757,7 +808,7 @@ async def run_web_guest_mode(
             logger.note(f"round1_settled scores={r1_scores}")
 
             # Round 2 started by Native Host
-            phase = "round2_submit_and_vote"
+            phase = "round2_wait_host_ready_to_submit"
             r2_info = await coord_wait(base_http, "d2-r2-host-started", timeout_s=gameplay_timeout_s, phase_label="GAMEPLAY_TIMEOUT", logger=logger)
             lt2 = str(r2_info["letter"])
             p2 = ascii_safe_prefix(lt2)
@@ -769,8 +820,25 @@ async def run_web_guest_mode(
             await page.fill("#answers input[data-cat='İsim']", f"{p2}li")
             await page.fill("#answers input[data-cat='Hayvan']", f"{p2}ri")
             await logger.screenshot(page, "round2")
+            await asyncio.to_thread(coord_post, base_http, "d2-r2-web-filled", {"filled": True, "round": 2})
+            d2_r2_ready = await coord_wait(
+                base_http,
+                "d2-r2-host-ready-to-submit",
+                timeout_s=gameplay_timeout_s,
+                phase_label="PHASE_HANDSHAKE_TIMEOUT",
+                logger=logger,
+            )
+            validate_peer_ready_handshake(
+                d2_r2_ready,
+                expected_round=2,
+                expected_letter=lt2,
+                key_name="d2-r2-host-ready-to-submit",
+            )
+            logger.note("round2_host_ready_to_submit_verified")
+
+            phase = "round2_submit_and_vote"
+            await page.wait_for_selector("#finishBtn:visible", timeout=5000)
             await page.click("#finishBtn")
-            await asyncio.to_thread(coord_post, base_http, "d2-r2-web-submitted", {"submitted": True})
 
             await page.wait_for_selector(".vote-player:visible", timeout=int(gameplay_timeout_s * 1000))
             for btn in await page.locator("[data-vote-action=yes]:visible").all():
@@ -821,14 +889,311 @@ async def run_web_guest_mode(
             await browser.close()
 
 
+async def run_web_host_lifecycle_mode(
+    port: int,
+    out_dir: pathlib.Path,
+    guest_name: str,
+    startup_timeout_s: float,
+    gameplay_timeout_s: float,
+) -> None:
+    """Lifecycle Gate 1: Fresh isolated match for Native Guest active -> background -> active + drafts/timer/15-15."""
+    base_http = f"http://127.0.0.1:{port}"
+    logger = BrowserLogger(out_dir, "d1-lc-web-host")
+    phase = "browser_boot"
+    startup_t0 = time.monotonic()
+    gameplay_t0: float | None = None
+    code = ""
+
+    async with async_playwright() as p:
+        browser = await launch_browser(p)
+        ctx = await browser.new_context(viewport={"width": 1280, "height": 900}, reduced_motion="reduce")
+        page = await ctx.new_page()
+        page.set_default_timeout(int(gameplay_timeout_s * 1000))
+        logger.attach(page)
+        await page.route(lambda url: not url.startswith(base_http), lambda r: r.abort())
+
+        try:
+            phase = "web_host_create_room"
+            await page.goto(
+                base_http
+                + "/oyun?mode=create&name=WebHost&avatar=0&duration=90&wheel=off&playerLimit=4&roundLimit=3&categories=İsim,Şehir&letters=ABCDEFHKLMNPRSTVY",
+                wait_until="domcontentloaded",
+            )
+            await page.wait_for_selector("#room:visible")
+            await page.wait_for_function(
+                "() => peer?.open && /^\\d{6}$/.test((document.getElementById('roomCode')?.textContent || '').trim())"
+            )
+            code = (await page.inner_text("#roomCode")).strip()
+            host_tok = await page.evaluate(f"() => sessionStorage.getItem('isim-sehir-relay-host:{code}')")
+            assert host_tok and len(host_tok) == 36, "Missing host token"
+
+            ready_payload = {
+                "ready": True,
+                "mode": "web-host-lifecycle",
+                "room": code,
+                "roomCode": code,
+                "hostName": "WebHost",
+                "guestName": guest_name,
+                "categories": ["İsim", "Şehir"],
+                "duration": 90,
+            }
+            await asyncio.to_thread(coord_post, base_http, "d1-lc-web-host-ready", ready_payload)
+            print(json.dumps(ready_payload), flush=True)
+            logger.note(f"room_ready room={code} startup_timeout_s={startup_timeout_s} gameplay_timeout_s={gameplay_timeout_s}")
+
+            phase = "STARTUP_WAIT_FOR_PEER_ENTERING"
+            startup_t0 = time.monotonic()
+            await coord_wait(
+                base_http,
+                "d1-lc-peer-entering",
+                timeout_s=startup_timeout_s,
+                phase_label="STARTUP_TIMEOUT",
+                logger=logger,
+            )
+            gameplay_t0 = time.monotonic()
+            logger.note(f"peer_entering_received startup_elapsed_s={round(gameplay_t0 - startup_t0, 2)}")
+
+            phase = "GAMEPLAY_JOIN_TIMEOUT"
+            await page.wait_for_function(
+                f"() => Object.keys(onlinePlayers).includes({json.dumps(guest_name)}) "
+                f"&& onlinePlayers[{json.dumps(guest_name)}]?.conn?.open "
+                f"&& !!onlinePlayers[{json.dumps(guest_name)}]?.guestKey",
+                timeout=int(gameplay_timeout_s * 1000),
+            )
+            logger.note(f"guest_joined guest={guest_name}")
+
+            phase = "round1_start"
+            await page.locator("#startBtn").scroll_into_view_if_needed()
+            await page.click("#startBtn")
+            await page.wait_for_selector("#answers input:visible")
+            lt1 = (await page.inner_text("#letter")).strip()
+            p1 = ascii_safe_prefix(lt1)
+            await asyncio.to_thread(
+                coord_post,
+                base_http,
+                "d1-lc-r1-web-started",
+                {"round": 1, "letter": lt1, "prefix": p1, "categories": ["İsim", "Şehir"]},
+            )
+
+            # Fill answers and hold submission until Native Guest verifies genuine active -> background -> active!
+            phase = "round1_wait_foreground_verified"
+            await page.fill("#answers input[data-cat='İsim']", f"{p1}li")
+            await page.fill("#answers input[data-cat='Şehir']", f"{p1}dana")
+            fg_payload = await coord_wait(
+                base_http,
+                "d1-lc-r1-foreground-verified",
+                timeout_s=gameplay_timeout_s,
+                phase_label="PHASE_HANDSHAKE_TIMEOUT",
+                logger=logger,
+            )
+            validate_foreground_lifecycle_handshake(
+                fg_payload,
+                expected_round=1,
+                expected_letter=lt1,
+                key_name="d1-lc-r1-foreground-verified",
+            )
+            logger.note(
+                f"d1_lifecycle_foreground_verified bgProof={fg_payload['bgProof']} "
+                f"timer={fg_payload['timerBeforeSec']}->{fg_payload['timerAfterSec']}"
+            )
+
+            phase = "round1_submit_and_vote"
+            await page.wait_for_selector("#finishBtn:visible", timeout=5000)
+            await page.click("#finishBtn")
+            await page.wait_for_selector(".vote-player:visible", timeout=int(gameplay_timeout_s * 1000))
+            for btn in await page.locator("[data-vote-action=yes]:visible").all():
+                await btn.click()
+            await page.click("#finishBtn")
+
+            await page.wait_for_selector(".result-hero:visible", timeout=int(gameplay_timeout_s * 1000))
+            r1_scores = await page.evaluate("() => netScores")
+            r1_finalized = await page.evaluate("() => votingFinalizedRound")
+            assert r1_scores == {"WebHost": 15, guest_name: 15}, f"Unexpected D1_LIFECYCLE scores: {r1_scores}"
+            assert r1_finalized == 1, f"Unexpected votingFinalizedRound: {r1_finalized}"
+            await logger.screenshot(page, "round1-results")
+            await asyncio.to_thread(coord_post, base_http, "d1-lc-r1-web-results", {"round": 1, "scores": r1_scores})
+
+            phase = "explicit_leave"
+            await coord_wait(base_http, "d1-lc-peer-left", timeout_s=gameplay_timeout_s, phase_label="GAMEPLAY_TIMEOUT", logger=logger)
+            await page.wait_for_function(
+                f"() => !Object.keys(onlinePlayers).includes({json.dumps(guest_name)})",
+                timeout=15000,
+            )
+            await page.evaluate("() => returnToMainMenu()")
+            await page.wait_for_selector("#home-exited", timeout=10000)
+            leftover_host_keys = await page.evaluate(
+                "() => Object.keys(sessionStorage).filter(k => k.startsWith('isim-sehir-relay-host:'))"
+            )
+            assert leftover_host_keys == [], f"Host token survived explicit leave: {leftover_host_keys}"
+            all_frames = "\n".join(logger.non_hello_frames)
+            assert host_tok not in all_frames, "Raw host token leaked in non-hello WS frame!"
+            assert not logger.page_errors, f"Browser pageerrors detected: {logger.page_errors}"
+            print(
+                f"PASS [RealWeb:web-host-lifecycle] Native Guest active->bg->active verified "
+                f"(bgProof={fg_payload['bgProof']}), scores={r1_scores}, explicit leave",
+                flush=True,
+            )
+        except Exception as exc:
+            await logger.screenshot(page, "failure")
+            await logger.write_diag(
+                page,
+                {
+                    "status": "FAIL",
+                    "phase": phase,
+                    "roomCode": code,
+                    "startupTimeoutSec": startup_timeout_s,
+                    "gameplayTimeoutSec": gameplay_timeout_s,
+                    "startupElapsedSec": round((gameplay_t0 or time.monotonic()) - startup_t0, 2),
+                    "gameplayElapsedSec": round(time.monotonic() - gameplay_t0, 2) if gameplay_t0 else 0.0,
+                    "error": redact_secrets(f"{type(exc).__name__}: {exc}"),
+                },
+            )
+            logger.note(f"FAILED phase={phase} error={type(exc).__name__}: {exc}")
+            raise
+        finally:
+            logger.flush()
+            await ctx.close()
+            await browser.close()
+
+
+async def run_web_guest_lifecycle_mode(
+    port: int,
+    out_dir: pathlib.Path,
+    guest_name: str,
+    startup_timeout_s: float,
+    gameplay_timeout_s: float,
+) -> None:
+    """Lifecycle Gate 2: Fresh isolated match for Native Host active -> background -> active + drafts/timer/15-15."""
+    base_http = f"http://127.0.0.1:{port}"
+    logger = BrowserLogger(out_dir, "d2-lc-web-guest")
+    phase = "browser_boot"
+    startup_t0 = time.monotonic()
+    gameplay_t0: float | None = None
+    code = ""
+    print(json.dumps({"ready": True, "mode": "web-guest-lifecycle", "guestName": guest_name}), flush=True)
+    logger.note(f"controller_ready startup_timeout_s={startup_timeout_s} gameplay_timeout_s={gameplay_timeout_s}")
+
+    async with async_playwright() as p:
+        browser = await launch_browser(p)
+        ctx = await browser.new_context(viewport={"width": 1280, "height": 900}, reduced_motion="reduce")
+        page = await ctx.new_page()
+        page.set_default_timeout(int(gameplay_timeout_s * 1000))
+        logger.attach(page)
+        await page.route(lambda url: not url.startswith(base_http), lambda r: r.abort())
+
+        try:
+            phase = "STARTUP_WAIT_FOR_HOST_READY"
+            startup_t0 = time.monotonic()
+            host_info = await coord_wait(
+                base_http,
+                "d2-lc-host-ready",
+                timeout_s=startup_timeout_s,
+                phase_label="STARTUP_TIMEOUT",
+                logger=logger,
+            )
+            code = str(host_info["roomCode"])
+            host_name = str(host_info.get("hostName") or "SimHostLC")
+            gameplay_t0 = time.monotonic()
+            logger.note(f"host_ready room={code} startup_elapsed_s={round(gameplay_t0 - startup_t0, 2)}")
+
+            phase = "web_guest_join"
+            await page.goto(
+                base_http + f"/oyun?mode=join&name={guest_name}&avatar=2&code={code}",
+                wait_until="domcontentloaded",
+            )
+            await page.wait_for_selector("#room:visible", timeout=int(gameplay_timeout_s * 1000))
+            await page.wait_for_function("() => !!hostPeer?.open", timeout=int(gameplay_timeout_s * 1000))
+            guest_tok = await page.evaluate(
+                f"() => JSON.parse(sessionStorage.getItem('isim-sehir-relay-guest:{code}') || 'null')?.token || null"
+            )
+            assert guest_tok and len(guest_tok) == 36, "Missing web guest token"
+            await asyncio.to_thread(coord_post, base_http, "d2-lc-web-guest-joined", {"guestName": guest_name, "roomCode": code})
+
+            phase = "round1_wait_foreground_verified"
+            r1_info = await coord_wait(base_http, "d2-lc-r1-host-started", timeout_s=gameplay_timeout_s, phase_label="GAMEPLAY_TIMEOUT", logger=logger)
+            lt1 = str(r1_info["letter"])
+            p1 = ascii_safe_prefix(lt1)
+            await page.wait_for_selector("#answers input:visible", timeout=int(gameplay_timeout_s * 1000))
+            await page.wait_for_function(f"() => (document.getElementById('letter')?.textContent || '').trim() === {json.dumps(lt1)}")
+            await page.fill("#answers input[data-cat='İsim']", f"{p1}li")
+            await page.fill("#answers input[data-cat='Hayvan']", f"{p1}t")
+
+            # Do NOT click #finishBtn until Native Host completes active -> background -> active and asserts both drafts + timer!
+            fg_payload = await coord_wait(
+                base_http,
+                "d2-lc-r1-foreground-verified",
+                timeout_s=gameplay_timeout_s,
+                phase_label="PHASE_HANDSHAKE_TIMEOUT",
+                logger=logger,
+            )
+            validate_foreground_lifecycle_handshake(
+                fg_payload,
+                expected_round=1,
+                expected_letter=lt1,
+                key_name="d2-lc-r1-foreground-verified",
+            )
+            logger.note(
+                f"d2_lifecycle_foreground_verified bgProof={fg_payload['bgProof']} "
+                f"timer={fg_payload['timerBeforeSec']}->{fg_payload['timerAfterSec']}"
+            )
+
+            phase = "round1_submit_and_vote"
+            await page.wait_for_selector("#finishBtn:visible", timeout=5000)
+            await page.click("#finishBtn")
+            await page.wait_for_selector(".vote-player:visible", timeout=int(gameplay_timeout_s * 1000))
+            for btn in await page.locator("[data-vote-action=yes]:visible").all():
+                await btn.click()
+            await page.click("#finishBtn")
+            await page.wait_for_selector(".result-hero:visible", timeout=int(gameplay_timeout_s * 1000))
+            r1_scores = await page.evaluate("() => netScores")
+            assert r1_scores == {host_name: 15, guest_name: 15}, f"Unexpected D2_LIFECYCLE scores: {r1_scores}"
+            await logger.screenshot(page, "round1-results")
+            await asyncio.to_thread(coord_post, base_http, "d2-lc-r1-web-done", {"round": 1, "scores": r1_scores})
+
+            phase = "wait_host_explicit_leave"
+            await page.wait_for_selector("#home-exited", timeout=int(gameplay_timeout_s * 1000))
+            leftover_guest_keys = await page.evaluate(
+                "() => Object.keys(sessionStorage).filter(k => k.startsWith('isim-sehir-relay-guest:'))"
+            )
+            assert leftover_guest_keys == [], f"Guest token survived host closeRoom: {leftover_guest_keys}"
+            all_frames = "\n".join(logger.non_hello_frames)
+            assert guest_tok not in all_frames, "Raw guest token leaked in non-hello WS frame!"
+            assert not logger.page_errors, f"Browser pageerrors detected: {logger.page_errors}"
+            print(
+                f"PASS [RealWeb:web-guest-lifecycle] Native Host active->bg->active verified "
+                f"(bgProof={fg_payload['bgProof']}), scores={r1_scores}, host closeRoom exit",
+                flush=True,
+            )
+        except Exception as exc:
+            await logger.screenshot(page, "failure")
+            await logger.write_diag(
+                page,
+                {
+                    "status": "FAIL",
+                    "phase": phase,
+                    "roomCode": code,
+                    "startupTimeoutSec": startup_timeout_s,
+                    "gameplayTimeoutSec": gameplay_timeout_s,
+                    "startupElapsedSec": round((gameplay_t0 or time.monotonic()) - startup_t0, 2),
+                    "gameplayElapsedSec": round(time.monotonic() - gameplay_t0, 2) if gameplay_t0 else 0.0,
+                    "error": redact_secrets(f"{type(exc).__name__}: {exc}"),
+                },
+            )
+            logger.note(f"FAILED phase={phase} error={type(exc).__name__}: {exc}")
+            raise
+        finally:
+            logger.flush()
+            await ctx.close()
+            await browser.close()
+
+
 async def _drive_browser_guest_counterpart(
     port: int,
     guest_name: str,
     gameplay_timeout_s: float,
     startup_delay_s: float = 0.0,
-    fg_delay_s: float = 0.0,
 ) -> None:
-    """Real Chromium /oyun counterpart standing in for Native Guest during Linux/Mac dry-run self-test."""
+    """Real Chromium /oyun counterpart standing in for Native Guest during D1_GAMEPLAY self-test."""
     base_http = f"http://127.0.0.1:{port}"
     async with async_playwright() as p:
         browser = await launch_browser(p)
@@ -853,38 +1218,15 @@ async def _drive_browser_guest_counterpart(
             await page.wait_for_selector("#answers input:visible")
             await page.fill("#answers input[data-cat='İsim']", f"{p1}li")
             await page.fill("#answers input[data-cat='Şehir']", f"{p1}nkara")
-            before_sec = parse_timer_seconds(await page.inner_text("#timer"))
-            assert before_sec is not None and before_sec > 0, "Guest R1 timer unreadable before fg delay"
-
-            # Simulate slow background -> foreground recovery (e.g. >15s rush window) before signaling Web Host.
-            if fg_delay_s > 0:
-                bg_tab = await ctx.new_page()
-                await bg_tab.bring_to_front()
-                await asyncio.sleep(fg_delay_s)
-                await page.bring_to_front()
-                await bg_tab.close()
-
-            # Verify live round, letter, monotonic non-reset timer, and both draft fields survived!
-            assert await page.is_visible("#answers input[data-cat='İsim']"), "R1 prematurely left round screen before foreground handshake"
-            assert (await page.inner_text("#letter")).strip() == lt1, "R1 letter changed across slow foreground wait"
-            after_sec = parse_timer_seconds(await page.inner_text("#timer"))
-            assert after_sec is not None and 0 < after_sec <= before_sec + 1, (
-                f"R1 timer invalid/reset across slow foreground wait: {before_sec} -> {after_sec}"
-            )
             assert (await page.input_value("#answers input[data-cat='İsim']")) == f"{p1}li"
             assert (await page.input_value("#answers input[data-cat='Şehir']")) == f"{p1}nkara"
+            t_sec = parse_timer_seconds(await page.inner_text("#timer"))
+            assert t_sec is not None and t_sec > 0
             await asyncio.to_thread(
                 coord_post,
                 base_http,
-                "d1-r1-foreground-verified",
-                {
-                    "round": 1,
-                    "letter": lt1,
-                    "foregroundVerified": True,
-                    "draftsVerified": True,
-                    "timerBeforeSec": before_sec,
-                    "timerAfterSec": after_sec,
-                },
+                "d1-r1-peer-ready-to-submit",
+                {"round": 1, "letter": lt1, "answersTyped": True, "timerSec": t_sec},
             )
             await page.click("#finishBtn")
 
@@ -934,7 +1276,7 @@ async def _drive_browser_guest_counterpart(
 async def _drive_browser_host_counterpart(
     port: int, host_name: str, guest_name: str, gameplay_timeout_s: float, startup_delay_s: float = 0.0
 ) -> None:
-    """Real Chromium /oyun counterpart standing in for Native Host during Linux/Mac dry-run self-test."""
+    """Real Chromium /oyun counterpart standing in for Native Host during D2_GAMEPLAY self-test."""
     base_http = f"http://127.0.0.1:{port}"
     async with async_playwright() as p:
         browser = await launch_browser(p)
@@ -966,9 +1308,17 @@ async def _drive_browser_host_counterpart(
             p1 = ascii_safe_prefix(lt1)
             await asyncio.to_thread(coord_post, base_http, "d2-r1-host-started", {"round": 1, "letter": lt1})
 
-            await coord_wait(base_http, "d2-r1-web-submitted", timeout_s=gameplay_timeout_s)
+            await coord_wait(base_http, "d2-r1-web-ready-after-reload", timeout_s=gameplay_timeout_s)
             await page.fill("#answers input[data-cat='İsim']", f"{p1}li")
             await page.fill("#answers input[data-cat='Hayvan']", f"{p1}slan")
+            r1_sec = parse_timer_seconds(await page.inner_text("#timer"))
+            assert r1_sec is not None and r1_sec > 0
+            await asyncio.to_thread(
+                coord_post,
+                base_http,
+                "d2-r1-host-ready-to-submit",
+                {"round": 1, "letter": lt1, "answersTyped": True, "timerSec": r1_sec},
+            )
             await page.click("#finishBtn")
 
             await page.wait_for_selector(".vote-player:visible")
@@ -984,9 +1334,15 @@ async def _drive_browser_host_counterpart(
             lt2 = (await page.inner_text("#letter")).strip()
             p2 = ascii_safe_prefix(lt2)
             await asyncio.to_thread(coord_post, base_http, "d2-r2-host-started", {"round": 2, "letter": lt2})
-            await coord_wait(base_http, "d2-r2-web-submitted", timeout_s=gameplay_timeout_s)
+            await coord_wait(base_http, "d2-r2-web-filled", timeout_s=gameplay_timeout_s)
             await page.fill("#answers input[data-cat='İsim']", f"{p2}li")
             await page.fill("#answers input[data-cat='Hayvan']", f"{p2}yi")
+            await asyncio.to_thread(
+                coord_post,
+                base_http,
+                "d2-r2-host-ready-to-submit",
+                {"round": 2, "letter": lt2, "answersTyped": True},
+            )
             await page.click("#finishBtn")
 
             await page.wait_for_selector(".vote-player:visible")
@@ -1004,6 +1360,157 @@ async def _drive_browser_host_counterpart(
             await browser.close()
 
 
+async def _drive_browser_guest_lifecycle_counterpart(
+    port: int, guest_name: str, gameplay_timeout_s: float, fg_delay_s: float = 0.0
+) -> None:
+    """Real Chromium /oyun counterpart for D1_LIFECYCLE self-test (slow foreground wait > 15s rush)."""
+    base_http = f"http://127.0.0.1:{port}"
+    async with async_playwright() as p:
+        browser = await launch_browser(p)
+        ctx = await browser.new_context(viewport={"width": 1200, "height": 900}, reduced_motion="reduce")
+        page = await ctx.new_page()
+        page.set_default_timeout(int(gameplay_timeout_s * 1000))
+        await page.route(lambda url: not url.startswith(base_http), lambda r: r.abort())
+        try:
+            info = await coord_wait(base_http, "d1-lc-web-host-ready", timeout_s=gameplay_timeout_s)
+            code = info["roomCode"]
+            await asyncio.to_thread(
+                coord_post, base_http, "d1-lc-peer-entering", {"entering": True, "guestName": guest_name, "roomCode": code}
+            )
+            await page.goto(base_http + f"/oyun?mode=join&name={guest_name}&avatar=1&code={code}", wait_until="domcontentloaded")
+            await page.wait_for_selector("#room:visible")
+
+            r1 = await coord_wait(base_http, "d1-lc-r1-web-started", timeout_s=gameplay_timeout_s)
+            lt1 = str(r1["letter"])
+            p1 = ascii_safe_prefix(lt1)
+            await page.wait_for_selector("#answers input:visible")
+            await page.fill("#answers input[data-cat='İsim']", f"{p1}li")
+            await page.fill("#answers input[data-cat='Şehir']", f"{p1}nkara")
+            before_sec = parse_timer_seconds(await page.inner_text("#timer"))
+            assert before_sec is not None and before_sec > 0
+
+            if fg_delay_s > 0:
+                bg_tab = await ctx.new_page()
+                await bg_tab.bring_to_front()
+                await asyncio.sleep(fg_delay_s)
+                await page.bring_to_front()
+                await bg_tab.close()
+
+            assert await page.is_visible("#answers input[data-cat='İsim']")
+            assert (await page.inner_text("#letter")).strip() == lt1
+            after_sec = parse_timer_seconds(await page.inner_text("#timer"))
+            assert after_sec is not None and 0 < after_sec <= before_sec + 1
+            assert (await page.input_value("#answers input[data-cat='İsim']")) == f"{p1}li"
+            assert (await page.input_value("#answers input[data-cat='Şehir']")) == f"{p1}nkara"
+            await asyncio.to_thread(
+                coord_post,
+                base_http,
+                "d1-lc-r1-foreground-verified",
+                {
+                    "round": 1,
+                    "letter": lt1,
+                    "foregroundVerified": True,
+                    "draftsVerified": True,
+                    "timerBeforeSec": before_sec,
+                    "timerAfterSec": after_sec,
+                    "bgProof": "app_state_bg",
+                },
+            )
+            await page.click("#finishBtn")
+            await page.wait_for_selector(".vote-player:visible")
+            for btn in await page.locator("[data-vote-action=yes]:visible").all():
+                await btn.click()
+            await page.click("#finishBtn")
+            await page.wait_for_selector(".result-hero:visible")
+            assert (await page.evaluate("() => netScores")) == {"WebHost": 15, guest_name: 15}
+            await coord_wait(base_http, "d1-lc-r1-web-results", timeout_s=gameplay_timeout_s)
+            await page.evaluate("() => leaveGame()")
+            await page.wait_for_selector("#home-exited", timeout=10000)
+            await asyncio.to_thread(coord_post, base_http, "d1-lc-peer-left", {"left": True})
+        finally:
+            await ctx.close()
+            await browser.close()
+
+
+async def _drive_browser_host_lifecycle_counterpart(
+    port: int, host_name: str, guest_name: str, gameplay_timeout_s: float, fg_delay_s: float = 0.0
+) -> None:
+    """Real Chromium /oyun counterpart for D2_LIFECYCLE self-test (slow foreground wait > 15s rush)."""
+    base_http = f"http://127.0.0.1:{port}"
+    async with async_playwright() as p:
+        browser = await launch_browser(p)
+        ctx = await browser.new_context(viewport={"width": 1200, "height": 900}, reduced_motion="reduce")
+        page = await ctx.new_page()
+        page.set_default_timeout(int(gameplay_timeout_s * 1000))
+        await page.route(lambda url: not url.startswith(base_http), lambda r: r.abort())
+        try:
+            await page.goto(
+                base_http
+                + f"/oyun?mode=create&name={host_name}&avatar=0&duration=90&wheel=off&playerLimit=4&roundLimit=3",
+                wait_until="domcontentloaded",
+            )
+            await page.wait_for_selector("#room:visible")
+            await page.wait_for_function(
+                "() => peer?.open && /^\\d{6}$/.test((document.getElementById('roomCode')?.textContent || '').trim())"
+            )
+            code = (await page.inner_text("#roomCode")).strip()
+            await asyncio.to_thread(coord_post, base_http, "d2-lc-host-ready", {"roomCode": code, "hostName": host_name})
+            await coord_wait(base_http, "d2-lc-web-guest-joined", timeout_s=gameplay_timeout_s)
+            await page.wait_for_function(f"() => onlinePlayers[{json.dumps(guest_name)}]?.conn?.open")
+
+            await page.locator("#startBtn").scroll_into_view_if_needed()
+            await page.click("#startBtn")
+            await page.wait_for_selector("#answers input:visible")
+            lt1 = (await page.inner_text("#letter")).strip()
+            p1 = ascii_safe_prefix(lt1)
+            await asyncio.to_thread(coord_post, base_http, "d2-lc-r1-host-started", {"round": 1, "letter": lt1})
+
+            await page.fill("#answers input[data-cat='İsim']", f"{p1}li")
+            await page.fill("#answers input[data-cat='Hayvan']", f"{p1}slan")
+            before_sec = parse_timer_seconds(await page.inner_text("#timer"))
+            assert before_sec is not None and before_sec > 0
+            if fg_delay_s > 0:
+                bg_tab = await ctx.new_page()
+                await bg_tab.bring_to_front()
+                await asyncio.sleep(fg_delay_s)
+                await page.bring_to_front()
+                await bg_tab.close()
+
+            assert await page.is_visible("#answers input[data-cat='İsim']")
+            assert (await page.inner_text("#letter")).strip() == lt1
+            after_sec = parse_timer_seconds(await page.inner_text("#timer"))
+            assert after_sec is not None and 0 < after_sec <= before_sec + 1
+            assert (await page.input_value("#answers input[data-cat='İsim']")) == f"{p1}li"
+            assert (await page.input_value("#answers input[data-cat='Hayvan']")) == f"{p1}slan"
+            await asyncio.to_thread(
+                coord_post,
+                base_http,
+                "d2-lc-r1-foreground-verified",
+                {
+                    "round": 1,
+                    "letter": lt1,
+                    "foregroundVerified": True,
+                    "draftsVerified": True,
+                    "timerBeforeSec": before_sec,
+                    "timerAfterSec": after_sec,
+                    "bgProof": "springboard_icons",
+                },
+            )
+            await page.click("#finishBtn")
+            await page.wait_for_selector(".vote-player:visible")
+            for btn in await page.locator("[data-vote-action=yes]:visible").all():
+                await btn.click()
+            await page.click("#finishBtn")
+            await page.wait_for_selector(".result-hero:visible")
+            assert (await page.evaluate("() => netScores")) == {host_name: 15, guest_name: 15}
+            await coord_wait(base_http, "d2-lc-r1-web-done", timeout_s=gameplay_timeout_s)
+            await page.evaluate("() => returnToMainMenu()")
+            await page.wait_for_selector("#home-exited", timeout=10000)
+        finally:
+            await ctx.close()
+            await browser.close()
+
+
 async def run_self_test(
     port: int,
     out_dir: pathlib.Path,
@@ -1012,17 +1519,25 @@ async def run_self_test(
     startup_delay_s: float,
     fg_delay_s: float = 0.0,
 ) -> None:
-    """Dry-run both real-web directions on Linux/macOS using a second real Chromium /oyun peer."""
+    """Dry-run all 4 gates (D1/D2 Gameplay + D1/D2 Lifecycle) using real Chromium /oyun peers."""
     await asyncio.gather(
         run_web_host_mode(port, out_dir, "SimGuest", startup_timeout_s, gameplay_timeout_s),
-        _drive_browser_guest_counterpart(port, "SimGuest", gameplay_timeout_s, startup_delay_s, fg_delay_s),
+        _drive_browser_guest_counterpart(port, "SimGuest", gameplay_timeout_s, startup_delay_s),
     )
     await asyncio.gather(
         run_web_guest_mode(port, out_dir, "WebGuest", startup_timeout_s, gameplay_timeout_s),
         _drive_browser_host_counterpart(port, "SimHost", "WebGuest", gameplay_timeout_s, startup_delay_s),
     )
+    await asyncio.gather(
+        run_web_host_lifecycle_mode(port, out_dir, "SimGuestLC", startup_timeout_s, gameplay_timeout_s),
+        _drive_browser_guest_lifecycle_counterpart(port, "SimGuestLC", gameplay_timeout_s, fg_delay_s),
+    )
+    await asyncio.gather(
+        run_web_guest_lifecycle_mode(port, out_dir, "WebGuestLC", startup_timeout_s, gameplay_timeout_s),
+        _drive_browser_host_lifecycle_counterpart(port, "SimHostLC", "WebGuestLC", gameplay_timeout_s, fg_delay_s),
+    )
     print(
-        f"PASS [RealWeb:self-test] Both D1 (web-host) and D2 (web-guest) browser-vs-browser dry-run passed "
+        f"PASS [RealWeb:self-test] All 4 gates (D1/D2 Gameplay + D1/D2 Lifecycle) browser-vs-browser dry-run passed "
         f"(startup_delay_s={startup_delay_s}, fg_delay_s={fg_delay_s})",
         flush=True,
     )
@@ -1041,7 +1556,11 @@ def main() -> int:
     signal.signal(signal.SIGTERM, _handle_sigterm)
 
     parser = argparse.ArgumentParser(description="Real Chromium /oyun peer controller for local RoomRelay E2E")
-    parser.add_argument("--mode", choices=["web-host", "web-guest", "self-test"], required=True)
+    parser.add_argument(
+        "--mode",
+        choices=["web-host", "web-guest", "web-host-lifecycle", "web-guest-lifecycle", "self-test"],
+        required=True,
+    )
     parser.add_argument("--port", type=int, required=True)
     parser.add_argument("--output-dir", required=True)
     parser.add_argument("--guest-name", default="")
@@ -1049,7 +1568,7 @@ def main() -> int:
     parser.add_argument("--gameplay-timeout", type=float, default=None)
     parser.add_argument("--timeout", type=float, default=75.0, help="Alias for --gameplay-timeout")
     parser.add_argument("--startup-delay-s", type=float, default=0.0, help="Simulated slow simulator startup delay (self-test only)")
-    parser.add_argument("--fg-delay-s", type=float, default=0.0, help="Simulated slow foreground recovery wait in D1 R1 (self-test only)")
+    parser.add_argument("--fg-delay-s", type=float, default=0.0, help="Simulated slow foreground recovery wait in lifecycle gates (self-test only)")
     args = parser.parse_args()
 
     gameplay_timeout = args.gameplay_timeout if args.gameplay_timeout is not None else args.timeout
@@ -1058,6 +1577,14 @@ def main() -> int:
         asyncio.run(run_web_host_mode(args.port, out_dir, args.guest_name or "SimGuest", args.startup_timeout, gameplay_timeout))
     elif args.mode == "web-guest":
         asyncio.run(run_web_guest_mode(args.port, out_dir, args.guest_name or "WebGuest", args.startup_timeout, gameplay_timeout))
+    elif args.mode == "web-host-lifecycle":
+        asyncio.run(
+            run_web_host_lifecycle_mode(args.port, out_dir, args.guest_name or "SimGuestLC", args.startup_timeout, gameplay_timeout)
+        )
+    elif args.mode == "web-guest-lifecycle":
+        asyncio.run(
+            run_web_guest_lifecycle_mode(args.port, out_dir, args.guest_name or "WebGuestLC", args.startup_timeout, gameplay_timeout)
+        )
     else:
         asyncio.run(run_self_test(args.port, out_dir, args.startup_timeout, gameplay_timeout, args.startup_delay_s, args.fg_delay_s))
     return 0
