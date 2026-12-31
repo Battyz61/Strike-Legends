@@ -8,6 +8,8 @@ if [[ "$(uname -s)" != Darwin ]] || ! xcrun --find xcodebuild >/dev/null 2>&1 ||
 fi
 
 PW_PYTHON="${PLAYWRIGHT_PYTHON:-python3}"
+STARTUP_TIMEOUT="${SIM_STARTUP_TIMEOUT:-180}"
+GAMEPLAY_TIMEOUT="${SIM_GAMEPLAY_TIMEOUT:-75}"
 OUT_DIR="${SIM_SMOKE_OUTPUT_DIR:-$(mktemp -d "${TMPDIR:-/tmp}/isimsehir-sim-smoke.XXXXXX")}"
 mkdir -p "$OUT_DIR"
 DERIVED="$(mktemp -d "${TMPDIR:-/tmp}/isimsehir-sim-derived.XXXXXX")"
@@ -159,139 +161,274 @@ if ! curl -fsS --max-time 3 "http://127.0.0.1:$RELAY_PORT/oyun" >/dev/null; then
   cat "$RELAY_LOG" >&2 || true
   exit 1
 fi
-echo "Yerel izole relay + /oyun hazır: http://127.0.0.1:$RELAY_PORT" | tee -a "$OUT_DIR/cold-launch.log"
+echo "Yerel izole relay + /oyun hazır: http://127.0.0.1:$RELAY_PORT (startup=${STARTUP_TIMEOUT}s, gameplay=${GAMEPLAY_TIMEOUT}s)" | tee -a "$OUT_DIR/cold-launch.log"
 
-assert_xctest_passed() {
+check_xctest_passed() {
   local test_name="$1"
   local log_file="$2"
   if grep -Eqi "${test_name}.*skipped" "$log_file" || \
      ! grep -Eqi "${test_name}.*passed" "$log_file"; then
-    echo "HATA: ${test_name} atlandı veya geçmedi (sessiz skip engellendi)." >&2
-    tail -n 80 "$log_file" >&2 || true
-    exit 1
+    return 1
   fi
+  return 0
 }
 
+CORE_STATUS="FAIL"
+D1_STATUS="FAIL"
+D1_REASON="not_run"
+D2_STATUS="FAIL"
+D2_REASON="not_run"
+CRASH_STATUS="FAIL"
+
 echo "=== XCUITest 1/3: Temel Açılış, Validasyon, Ses ve Yön ==="
-xcodebuild -project IsimSehir.xcodeproj -scheme IsimSehir \
+if xcodebuild -project IsimSehir.xcodeproj -scheme IsimSehir \
   -configuration Debug -destination "id=$UDID" -sdk iphonesimulator \
   -derivedDataPath "$DERIVED" \
   -only-testing:IsimSehirUITests/IsimSehirUITests/testColdLaunchAndRelaunchStability \
   -only-testing:IsimSehirUITests/IsimSehirUITests/testHomeValidationAudioOrientationAndLifecycle \
   CODE_SIGN_IDENTITY="-" CODE_SIGNING_REQUIRED=NO \
   DEVELOPMENT_TEAM="" PROVISIONING_PROFILE_SPECIFIER="" \
-  test-without-building > "$OUT_DIR/xcodebuild-uitest-core.log" 2>&1 || {
-    echo "HATA: Temel XCUITest başarısız oldu. Son 80 satır:" >&2
-    tail -n 80 "$OUT_DIR/xcodebuild-uitest-core.log" >&2 || true
-    xcrun simctl io "$UDID" screenshot "$OUT_DIR/uitest-core-failure.png" || true
-    exit 1
-  }
-assert_xctest_passed "testColdLaunchAndRelaunchStability" "$OUT_DIR/xcodebuild-uitest-core.log"
-assert_xctest_passed "testHomeValidationAudioOrientationAndLifecycle" "$OUT_DIR/xcodebuild-uitest-core.log"
-
-echo "=== XCUITest 2/3 (Yön 1): Gerçek Web Host (/oyun) <-> Gerçek Native iOS Guest ==="
-D1_WEB_LOG="$OUT_DIR/d1-web-host-stdout.log"
-"$PW_PYTHON" -u Scripts/sim-real-web-peer.py \
-  --mode web-host --port "$RELAY_PORT" --output-dir "$OUT_DIR" --guest-name SimGuest --timeout 90 \
-  > "$D1_WEB_LOG" 2>&1 &
-WEB_PID="$!"
-D1_ROOM=""
-for _ in $(seq 1 120); do
-  if D1_ROOM="$(python3 Scripts/parse-relay-ready.py --mode web-host "$D1_WEB_LOG" 2>/dev/null)"; then
-    break
-  fi
-  if ! kill -0 "$WEB_PID" 2>/dev/null; then
-    break
-  fi
-  sleep 0.25
-done
-if [[ -z "$D1_ROOM" ]]; then
-  echo "HATA: Gerçek Web Host (/oyun) hazır olmadı." >&2
-  cat "$D1_WEB_LOG" >&2 || true
+  test-without-building > "$OUT_DIR/xcodebuild-uitest-core.log" 2>&1 \
+  && check_xctest_passed "testColdLaunchAndRelaunchStability" "$OUT_DIR/xcodebuild-uitest-core.log" \
+  && check_xctest_passed "testHomeValidationAudioOrientationAndLifecycle" "$OUT_DIR/xcodebuild-uitest-core.log"; then
+  CORE_STATUS="PASS"
+else
+  echo "HATA: Temel XCUITest başarısız oldu veya atlandı. Son 80 satır:" >&2
+  tail -n 80 "$OUT_DIR/xcodebuild-uitest-core.log" >&2 || true
+  xcrun simctl io "$UDID" screenshot "$OUT_DIR/uitest-core-failure.png" || true
   exit 1
 fi
-echo "Yön 1 Gerçek Web Host oda hazır: $D1_ROOM" | tee -a "$OUT_DIR/cold-launch.log"
 
-env \
-  "TEST_RUNNER_ISIMSEHIR_REQUIRE_REAL_WEB_E2E=1" \
-  "TEST_RUNNER_ISIMSEHIR_TEST_RELAY_BASE=ws://127.0.0.1:$RELAY_PORT" \
-  "TEST_RUNNER_ISIMSEHIR_TEST_HTTP_BASE=http://127.0.0.1:$RELAY_PORT" \
-  xcodebuild -project IsimSehir.xcodeproj -scheme IsimSehir \
-  -configuration Debug -destination "id=$UDID" -sdk iphonesimulator \
-  -derivedDataPath "$DERIVED" \
-  -only-testing:IsimSehirUITests/IsimSehirUITests/testRealWebHostWithNativeGuestTwoRoundsReconnectAndLeave \
-  CODE_SIGN_IDENTITY="-" CODE_SIGNING_REQUIRED=NO \
-  DEVELOPMENT_TEAM="" PROVISIONING_PROFILE_SPECIFIER="" \
-  test-without-building > "$OUT_DIR/xcodebuild-uitest-d1.log" 2>&1 || {
-    echo "HATA: Yön 1 XCUITest başarısız oldu. Son 80 satır:" >&2
-    tail -n 80 "$OUT_DIR/xcodebuild-uitest-d1.log" >&2 || true
-    cat "$D1_WEB_LOG" >&2 || true
+run_direction_1() {
+  echo "=== XCUITest 2/3 (Yön 1): Gerçek Web Host (/oyun) <-> Gerçek Native iOS Guest ==="
+  local d1_web_log="$OUT_DIR/d1-web-host-stdout.log"
+  local d1_room=""
+  local xc_rc=0
+  local web_rc=0
+  "$PW_PYTHON" -u Scripts/sim-real-web-peer.py \
+    --mode web-host --port "$RELAY_PORT" --output-dir "$OUT_DIR" --guest-name SimGuest \
+    --startup-timeout "$STARTUP_TIMEOUT" --gameplay-timeout "$GAMEPLAY_TIMEOUT" \
+    > "$d1_web_log" 2>&1 &
+  WEB_PID="$!"
+  for _ in $(seq 1 120); do
+    if d1_room="$(python3 Scripts/parse-relay-ready.py --mode web-host "$d1_web_log" 2>/dev/null)"; then
+      break
+    fi
+    if ! kill -0 "$WEB_PID" 2>/dev/null; then
+      break
+    fi
+    sleep 0.25
+  done
+  if [[ -z "$d1_room" ]]; then
+    D1_STATUS="FAIL"
+    D1_REASON="web_host_not_ready"
+    echo "HATA [D1]: Gerçek Web Host (/oyun) hazır olmadı." >&2
+    cat "$d1_web_log" >&2 || true
+    kill "$WEB_PID" 2>/dev/null || true
+    wait "$WEB_PID" 2>/dev/null || true
+    WEB_PID=""
+    return 0
+  fi
+  echo "Yön 1 Gerçek Web Host oda hazır: $d1_room" | tee -a "$OUT_DIR/cold-launch.log"
+
+  set +e
+  env \
+    "TEST_RUNNER_ISIMSEHIR_REQUIRE_REAL_WEB_E2E=1" \
+    "TEST_RUNNER_ISIMSEHIR_TEST_RELAY_BASE=ws://127.0.0.1:$RELAY_PORT" \
+    "TEST_RUNNER_ISIMSEHIR_TEST_HTTP_BASE=http://127.0.0.1:$RELAY_PORT" \
+    xcodebuild -project IsimSehir.xcodeproj -scheme IsimSehir \
+    -configuration Debug -destination "id=$UDID" -sdk iphonesimulator \
+    -derivedDataPath "$DERIVED" \
+    -only-testing:IsimSehirUITests/IsimSehirUITests/testRealWebHostWithNativeGuestTwoRoundsReconnectAndLeave \
+    CODE_SIGN_IDENTITY="-" CODE_SIGNING_REQUIRED=NO \
+    DEVELOPMENT_TEAM="" PROVISIONING_PROFILE_SPECIFIER="" \
+    test-without-building > "$OUT_DIR/xcodebuild-uitest-d1.log" 2>&1
+  xc_rc=$?
+  set -e
+
+  if [[ "$xc_rc" -ne 0 ]]; then
     xcrun simctl io "$UDID" screenshot "$OUT_DIR/d1-sim-failure.png" || true
-    exit 1
-  }
-if ! wait "$WEB_PID"; then
-  echo "HATA: Yön 1 gerçek Web Host (/oyun) doğrulaması başarısız oldu:" >&2
-  cat "$D1_WEB_LOG" >&2 || true
-  exit 1
-fi
-WEB_PID=""
-assert_xctest_passed "testRealWebHostWithNativeGuestTwoRoundsReconnectAndLeave" "$OUT_DIR/xcodebuild-uitest-d1.log"
-xcrun simctl io "$UDID" screenshot "$OUT_DIR/d1-sim-after.png" || true
-
-echo "=== XCUITest 3/3 (Yön 2): Gerçek Native iOS Host <-> Gerçek Web Guest (/oyun) ==="
-D2_WEB_LOG="$OUT_DIR/d2-web-guest-stdout.log"
-"$PW_PYTHON" -u Scripts/sim-real-web-peer.py \
-  --mode web-guest --port "$RELAY_PORT" --output-dir "$OUT_DIR" --guest-name WebGuest --timeout 90 \
-  > "$D2_WEB_LOG" 2>&1 &
-WEB_PID="$!"
-D2_OK=0
-for _ in $(seq 1 120); do
-  if python3 Scripts/parse-relay-ready.py --mode web-guest "$D2_WEB_LOG" >/dev/null 2>&1; then
-    D2_OK=1
-    break
+    # Give web controller a brief moment to flush its failure diag if still exiting, then stop it cleanly.
+    for _ in $(seq 1 20); do
+      if ! kill -0 "$WEB_PID" 2>/dev/null; then break; fi
+      sleep 0.25
+    done
+    kill "$WEB_PID" 2>/dev/null || true
+    wait "$WEB_PID" 2>/dev/null || true
+    WEB_PID=""
+    D1_STATUS="FAIL"
+    D1_REASON="xcuitest_failed_rc_${xc_rc}"
+    echo "HATA [D1]: XCUITest başarısız oldu (rc=$xc_rc). Son 60 satır:" >&2
+    tail -n 60 "$OUT_DIR/xcodebuild-uitest-d1.log" >&2 || true
+    cat "$d1_web_log" >&2 || true
+    return 0
   fi
-  if ! kill -0 "$WEB_PID" 2>/dev/null; then
-    break
-  fi
-  sleep 0.25
-done
-if [[ "$D2_OK" -ne 1 ]]; then
-  echo "HATA: Gerçek Web Guest (/oyun) denetleyicisi hazır olmadı." >&2
-  cat "$D2_WEB_LOG" >&2 || true
-  exit 1
-fi
 
-env \
-  "TEST_RUNNER_ISIMSEHIR_REQUIRE_REAL_WEB_E2E=1" \
-  "TEST_RUNNER_ISIMSEHIR_TEST_RELAY_BASE=ws://127.0.0.1:$RELAY_PORT" \
-  "TEST_RUNNER_ISIMSEHIR_TEST_HTTP_BASE=http://127.0.0.1:$RELAY_PORT" \
-  xcodebuild -project IsimSehir.xcodeproj -scheme IsimSehir \
-  -configuration Debug -destination "id=$UDID" -sdk iphonesimulator \
-  -derivedDataPath "$DERIVED" \
-  -only-testing:IsimSehirUITests/IsimSehirUITests/testRealNativeHostWithWebGuestTwoRoundsReconnectAndLeave \
-  CODE_SIGN_IDENTITY="-" CODE_SIGNING_REQUIRED=NO \
-  DEVELOPMENT_TEAM="" PROVISIONING_PROFILE_SPECIFIER="" \
-  test-without-building > "$OUT_DIR/xcodebuild-uitest-d2.log" 2>&1 || {
-    echo "HATA: Yön 2 XCUITest başarısız oldu. Son 80 satır:" >&2
-    tail -n 80 "$OUT_DIR/xcodebuild-uitest-d2.log" >&2 || true
-    cat "$D2_WEB_LOG" >&2 || true
+  set +e
+  wait "$WEB_PID"
+  web_rc=$?
+  set -e
+  WEB_PID=""
+
+  if [[ "$web_rc" -ne 0 ]]; then
+    xcrun simctl io "$UDID" screenshot "$OUT_DIR/d1-sim-failure.png" || true
+    D1_STATUS="FAIL"
+    D1_REASON="web_host_failed_rc_${web_rc}"
+    echo "HATA [D1]: Gerçek Web Host (/oyun) doğrulaması başarısız oldu (rc=$web_rc):" >&2
+    cat "$d1_web_log" >&2 || true
+    return 0
+  fi
+
+  if ! check_xctest_passed "testRealWebHostWithNativeGuestTwoRoundsReconnectAndLeave" "$OUT_DIR/xcodebuild-uitest-d1.log"; then
+    D1_STATUS="FAIL"
+    D1_REASON="xcuitest_skipped_or_unconfirmed"
+    echo "HATA [D1]: testRealWebHostWithNativeGuestTwoRoundsReconnectAndLeave atlandı veya geçmedi." >&2
+    tail -n 60 "$OUT_DIR/xcodebuild-uitest-d1.log" >&2 || true
+    return 0
+  fi
+
+  D1_STATUS="PASS"
+  D1_REASON="ok"
+  xcrun simctl io "$UDID" screenshot "$OUT_DIR/d1-sim-after.png" || true
+}
+
+run_direction_2() {
+  echo "=== XCUITest 3/3 (Yön 2): Gerçek Native iOS Host <-> Gerçek Web Guest (/oyun) ==="
+  local d2_web_log="$OUT_DIR/d2-web-guest-stdout.log"
+  local d2_ok=0
+  local xc_rc=0
+  local web_rc=0
+  "$PW_PYTHON" -u Scripts/sim-real-web-peer.py \
+    --mode web-guest --port "$RELAY_PORT" --output-dir "$OUT_DIR" --guest-name WebGuest \
+    --startup-timeout "$STARTUP_TIMEOUT" --gameplay-timeout "$GAMEPLAY_TIMEOUT" \
+    > "$d2_web_log" 2>&1 &
+  WEB_PID="$!"
+  for _ in $(seq 1 120); do
+    if python3 Scripts/parse-relay-ready.py --mode web-guest "$d2_web_log" >/dev/null 2>&1; then
+      d2_ok=1
+      break
+    fi
+    if ! kill -0 "$WEB_PID" 2>/dev/null; then
+      break
+    fi
+    sleep 0.25
+  done
+  if [[ "$d2_ok" -ne 1 ]]; then
+    D2_STATUS="FAIL"
+    D2_REASON="web_guest_not_ready"
+    echo "HATA [D2]: Gerçek Web Guest (/oyun) denetleyicisi hazır olmadı." >&2
+    cat "$d2_web_log" >&2 || true
+    kill "$WEB_PID" 2>/dev/null || true
+    wait "$WEB_PID" 2>/dev/null || true
+    WEB_PID=""
+    return 0
+  fi
+
+  set +e
+  env \
+    "TEST_RUNNER_ISIMSEHIR_REQUIRE_REAL_WEB_E2E=1" \
+    "TEST_RUNNER_ISIMSEHIR_TEST_RELAY_BASE=ws://127.0.0.1:$RELAY_PORT" \
+    "TEST_RUNNER_ISIMSEHIR_TEST_HTTP_BASE=http://127.0.0.1:$RELAY_PORT" \
+    xcodebuild -project IsimSehir.xcodeproj -scheme IsimSehir \
+    -configuration Debug -destination "id=$UDID" -sdk iphonesimulator \
+    -derivedDataPath "$DERIVED" \
+    -only-testing:IsimSehirUITests/IsimSehirUITests/testRealNativeHostWithWebGuestTwoRoundsReconnectAndLeave \
+    CODE_SIGN_IDENTITY="-" CODE_SIGNING_REQUIRED=NO \
+    DEVELOPMENT_TEAM="" PROVISIONING_PROFILE_SPECIFIER="" \
+    test-without-building > "$OUT_DIR/xcodebuild-uitest-d2.log" 2>&1
+  xc_rc=$?
+  set -e
+
+  if [[ "$xc_rc" -ne 0 ]]; then
     xcrun simctl io "$UDID" screenshot "$OUT_DIR/d2-sim-failure.png" || true
-    exit 1
-  }
-if ! wait "$WEB_PID"; then
-  echo "HATA: Yön 2 gerçek Web Guest (/oyun) doğrulaması başarısız oldu:" >&2
-  cat "$D2_WEB_LOG" >&2 || true
-  exit 1
-fi
-WEB_PID=""
-assert_xctest_passed "testRealNativeHostWithWebGuestTwoRoundsReconnectAndLeave" "$OUT_DIR/xcodebuild-uitest-d2.log"
-xcrun simctl io "$UDID" screenshot "$OUT_DIR/d2-sim-after.png" || true
+    for _ in $(seq 1 20); do
+      if ! kill -0 "$WEB_PID" 2>/dev/null; then break; fi
+      sleep 0.25
+    done
+    kill "$WEB_PID" 2>/dev/null || true
+    wait "$WEB_PID" 2>/dev/null || true
+    WEB_PID=""
+    D2_STATUS="FAIL"
+    D2_REASON="xcuitest_failed_rc_${xc_rc}"
+    echo "HATA [D2]: XCUITest başarısız oldu (rc=$xc_rc). Son 60 satır:" >&2
+    tail -n 60 "$OUT_DIR/xcodebuild-uitest-d2.log" >&2 || true
+    cat "$d2_web_log" >&2 || true
+    return 0
+  fi
+
+  set +e
+  wait "$WEB_PID"
+  web_rc=$?
+  set -e
+  WEB_PID=""
+
+  if [[ "$web_rc" -ne 0 ]]; then
+    xcrun simctl io "$UDID" screenshot "$OUT_DIR/d2-sim-failure.png" || true
+    D2_STATUS="FAIL"
+    D2_REASON="web_guest_failed_rc_${web_rc}"
+    echo "HATA [D2]: Gerçek Web Guest (/oyun) doğrulaması başarısız oldu (rc=$web_rc):" >&2
+    cat "$d2_web_log" >&2 || true
+    return 0
+  fi
+
+  if ! check_xctest_passed "testRealNativeHostWithWebGuestTwoRoundsReconnectAndLeave" "$OUT_DIR/xcodebuild-uitest-d2.log"; then
+    D2_STATUS="FAIL"
+    D2_REASON="xcuitest_skipped_or_unconfirmed"
+    echo "HATA [D2]: testRealNativeHostWithWebGuestTwoRoundsReconnectAndLeave atlandı veya geçmedi." >&2
+    tail -n 60 "$OUT_DIR/xcodebuild-uitest-d2.log" >&2 || true
+    return 0
+  fi
+
+  D2_STATUS="PASS"
+  D2_REASON="ok"
+  xcrun simctl io "$UDID" screenshot "$OUT_DIR/d2-sim-after.png" || true
+}
+
+# Run BOTH directions independently so D2 always reports even if D1 fails, then fail closed!
+run_direction_1
+xcrun simctl terminate "$UDID" com.batuhantysz.IsimSehir 2>/dev/null || true
+run_direction_2
 
 list_crash_reports > "$OUT_DIR/crashes-after-uitest.txt"
 NEW_UITEST_CRASHES="$(comm -13 "$OUT_DIR/crashes-before.txt" "$OUT_DIR/crashes-after-uitest.txt" || true)"
-if [[ -n "$NEW_UITEST_CRASHES" ]]; then
+if [[ -z "$NEW_UITEST_CRASHES" ]]; then
+  CRASH_STATUS="PASS"
+else
+  CRASH_STATUS="FAIL"
   echo "HATA: XCUITest sırasında yeni çökme/donma raporu oluştu:" >&2
   echo "$NEW_UITEST_CRASHES" >&2
+fi
+
+OVERALL="FAIL"
+if [[ "$CORE_STATUS" == "PASS" && "$D1_STATUS" == "PASS" && "$D2_STATUS" == "PASS" && "$CRASH_STATUS" == "PASS" ]]; then
+  OVERALL="PASS"
+fi
+
+python3 - "$OUT_DIR/summary.json" "$CORE_STATUS" "$D1_STATUS" "$D1_REASON" "$D2_STATUS" "$D2_REASON" "$CRASH_STATUS" "$OVERALL" "$STARTUP_TIMEOUT" "$GAMEPLAY_TIMEOUT" <<'PY'
+import json, sys
+out, core, d1, d1_r, d2, d2_r, crash, overall, st, gt = sys.argv[1:]
+with open(out, "w", encoding="utf-8") as fh:
+    json.dump({
+        "overall": overall,
+        "core": core,
+        "direction1_web_host_native_guest": {"status": d1, "reason": d1_r},
+        "direction2_native_host_web_guest": {"status": d2, "reason": d2_r},
+        "crashCheck": crash,
+        "startupTimeoutSec": int(st),
+        "gameplayTimeoutSec": int(gt),
+    }, fh, indent=2)
+    fh.write("\n")
+PY
+
+echo "=== İki Yönlü Gerçek Web (/oyun) <-> Native iOS Özeti ==="
+echo "Core XCUITest                          : $CORE_STATUS"
+echo "Yön 1 (Web Host <-> Native iOS Guest)  : $D1_STATUS ($D1_REASON)"
+echo "Yön 2 (Native iOS Host <-> Web Guest)  : $D2_STATUS ($D2_REASON)"
+echo "Çökme / Donma Raporu Kontrolü          : $CRASH_STATUS"
+echo "Genel Sonuç                            : $OVERALL"
+
+if [[ "$OVERALL" != "PASS" ]]; then
+  echo "HATA: Simülatör + gerçek Web E2E doğrulaması başarısız ($OVERALL). Çıktı: $OUT_DIR" >&2
   exit 1
 fi
 

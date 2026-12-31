@@ -290,10 +290,12 @@ final class IsimSehirUITests: XCTestCase {
         XCTAssertTrue(codeField.waitForExistence(timeout: 5))
         codeField.tap()
         codeField.typeText(roomCode)
+        // Signal startup completion right before joining so Web Host starts its gameplay join budget now.
+        try coordPost(httpBase, key: "d1-peer-entering", payload: ["entering": true, "guestName": "SimGuest", "roomCode": roomCode])
         tapScrollingIfNeeded(app.buttons["btn-enter"], in: app)
 
         // Round 1 started by real Web Host (2 categories: İsim, Şehir)
-        let r1Info = coordWait(httpBase, key: "d1-r1-web-started", timeout: 45)
+        let r1Info = coordWait(httpBase, key: "d1-r1-web-started", timeout: 60)
         let lt1 = (r1Info["letter"] as? String) ?? ""
         let p1 = (r1Info["prefix"] as? String) ?? asciiSafePrefix(lt1)
         XCTAssertFalse(lt1.isEmpty, "Round 1 harfi boş.")

@@ -355,7 +355,9 @@ def test_web_peer_parser_and_dry_run() -> None:
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/_test-coord/smoke-check", timeout=5) as resp:
                 assert json.loads(resp.read().decode("utf-8")) == {"ok": True}
 
-            # Run real Chromium /oyun dry-run for BOTH directions (D1 web-host & D2 web-guest)
+            # 1) Slow-startup regression: startup_delay_s (14s) STRICTLY EXCEEDS gameplay_timeout (12s),
+            #    while startup_timeout (35s) accommodates slow Simulator/XCUITest launch!
+            #    MUST PASS both D1 (web-host) and D2 (web-guest) with real Chromium /oyun (2 rounds, reload, anti-hijack, 30/30).
             res = subprocess.run(
                 [
                     pw_python,
@@ -367,23 +369,94 @@ def test_web_peer_parser_and_dry_run() -> None:
                     str(port),
                     "--output-dir",
                     str(out_dir),
-                    "--timeout",
-                    "60",
+                    "--startup-timeout",
+                    "35",
+                    "--gameplay-timeout",
+                    "12",
+                    "--startup-delay-s",
+                    "14",
                 ],
                 cwd=str(repo_root),
                 capture_output=True,
                 text=True,
-                timeout=120,
+                timeout=150,
             )
-            assert res.returncode == 0, f"Real-web dry-run failed (rc={res.returncode}):\nSTDOUT:\n{res.stdout}\nSTDERR:\n{res.stderr}"
+            assert res.returncode == 0, f"Slow-startup real-web dry-run failed (rc={res.returncode}):\nSTDOUT:\n{res.stdout}\nSTDERR:\n{res.stderr}"
             assert "PASS [RealWeb:web-host]" in res.stdout
             assert "PASS [RealWeb:web-guest]" in res.stdout
             assert "PASS [RealWeb:self-test]" in res.stdout
+            assert "startup_delay_s=14.0" in res.stdout
             assert (out_dir / "d1-web-host-browser.log").exists()
             assert (out_dir / "d2-web-guest-browser.log").exists()
             assert (out_dir / "d1-web-host-round2-results.png").exists()
             assert (out_dir / "d2-web-guest-round2-results.png").exists()
-            print("PASS real Chromium /oyun dry-run (D1 web-host & D2 web-guest, 2 rounds, reload, anti-hijack, 30/30, logs & screenshots)")
+
+            # 2) Fail-closed startup timeout + safe token redaction check (fresh relay without any peer):
+            out_fail = pathlib.Path(tmpdir) / "fail-artifacts"
+            with open(pathlib.Path(tmpdir) / "relay2.log", "w", encoding="utf-8") as rf2:
+                relay2 = subprocess.Popen(
+                    ["node", str(SCRIPTS_DIR / "local-relay-server.mjs")],
+                    cwd=str(repo_root),
+                    stdout=rf2,
+                    stderr=subprocess.STDOUT,
+                )
+            try:
+                port2 = None
+                for _ in range(60):
+                    port2 = parser_mod.parse_relay_port(
+                        (pathlib.Path(tmpdir) / "relay2.log").read_text(encoding="utf-8", errors="replace")
+                    )
+                    if port2 is not None:
+                        break
+                    time.sleep(0.15)
+                assert port2 is not None
+                t0 = time.monotonic()
+                fail_res = subprocess.run(
+                    [
+                        pw_python,
+                        "-u",
+                        str(SCRIPTS_DIR / "sim-real-web-peer.py"),
+                        "--mode",
+                        "web-host",
+                        "--port",
+                        str(port2),
+                        "--output-dir",
+                        str(out_fail),
+                        "--startup-timeout",
+                        "2",
+                        "--gameplay-timeout",
+                        "15",
+                    ],
+                    cwd=str(repo_root),
+                    capture_output=True,
+                    text=True,
+                    timeout=30,
+                )
+                elapsed = time.monotonic() - t0
+                assert fail_res.returncode != 0, "Missing peer MUST fail closed, never pass"
+                assert elapsed < 20.0, f"Startup timeout was not bounded: elapsed={elapsed:.1f}s"
+                diag_path = out_fail / "d1-web-host-diag.json"
+                log_path = out_fail / "d1-web-host-browser.log"
+                assert diag_path.exists(), "Failure diag JSON missing"
+                assert (out_fail / "d1-web-host-failure.png").exists(), "Failure screenshot missing"
+                diag_text = diag_path.read_text(encoding="utf-8")
+                log_text = log_path.read_text(encoding="utf-8")
+                diag_obj = json.loads(diag_text)
+                assert diag_obj["status"] == "FAIL"
+                assert "STARTUP_WAIT_FOR_PEER_ENTERING" in diag_obj["phase"]
+                assert "STARTUP_TIMEOUT" in diag_obj["error"]
+                import re
+                uuid_pat = re.compile(r"\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b")
+                assert not uuid_pat.search(diag_text), f"Raw UUID token leaked in diag JSON: {diag_text}"
+                assert not uuid_pat.search(log_text), f"Raw UUID token leaked in browser log: {log_text}"
+            finally:
+                relay2.terminate()
+                try:
+                    relay2.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    relay2.kill()
+
+            print("PASS real Chromium /oyun slow-startup regression (14s delay > 12s gameplay timeout) + fail-closed startup timeout & token redaction")
         finally:
             relay_proc.terminate()
             try:
@@ -400,8 +473,11 @@ def test_no_silent_skip_in_script() -> None:
     assert "TEST_RUNNER_ISIMSEHIR_REQUIRE_REAL_WEB_E2E=1" in script_text
     assert "testRealWebHostWithNativeGuestTwoRoundsReconnectAndLeave" in script_text
     assert "testRealNativeHostWithWebGuestTwoRoundsReconnectAndLeave" in script_text
+    assert "--startup-timeout" in script_text and "--gameplay-timeout" in script_text
+    assert "summary.json" in script_text
+    assert "run_direction_1" in script_text and "run_direction_2" in script_text
     assert "import playwright" in script_text
-    print("PASS check-sim-smoke.sh enforces hard Playwright + bidirectional real-web XCUITest prerequisites and forbids silent skip")
+    print("PASS check-sim-smoke.sh enforces hard prerequisites, separate budgets, independent D1/D2 reporting & no silent skip")
 
 
 def main() -> None:

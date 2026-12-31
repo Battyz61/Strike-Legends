@@ -234,6 +234,7 @@ const server = http.createServer(async (req, res) => {
         return;
       }
       coordStore.set(key, bodyText);
+      console.error(`[relay] ${new Date().toISOString()} coord POST ${key}`);
       res.writeHead(200, { 'content-type': 'application/json' });
       res.end(JSON.stringify({ ok: true }));
       return;
@@ -317,6 +318,7 @@ server.on('upgrade', (req, socket) => {
   const wrapper = new SocketWrapper(socket, room.relay, room.getAutoPair());
   wrapper.serializeAttachment({ role: 'pending', id: crypto.randomUUID(), connectedAt: Date.now() });
   room.sockets.push(wrapper);
+  console.error(`[relay] ${new Date().toISOString()} ws upgrade room=${match[1]} openSockets=${room.sockets.filter(s => s.readyState === 1).length}`);
 });
 
 const port = Number(process.env.PORT || 0);
