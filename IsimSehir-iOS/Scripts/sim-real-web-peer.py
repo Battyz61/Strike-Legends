@@ -130,6 +130,55 @@ async def coord_wait(
     raise TimeoutError(f"{phase_label}: Timed out waiting for coord key '{key}' after {timeout_s}s")
 
 
+def _is_exact_int(value) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def parse_timer_seconds(timer_text: str) -> int | None:
+    match = re.search(r"(\d+)\s*sn\b", str(timer_text))
+    if not match:
+        return None
+    return int(match.group(1))
+
+
+def validate_d1_r1_foreground_handshake(payload: object, expected_letter: str) -> dict:
+    if not isinstance(payload, dict):
+        raise ValueError("INVALID_PHASE_HANDSHAKE(d1-r1-foreground-verified): payload must be a JSON object")
+    if not _is_exact_int(payload.get("round")) or payload.get("round") != 1:
+        raise ValueError(f"INVALID_PHASE_HANDSHAKE(d1-r1-foreground-verified): expected round=1, got {payload.get('round')!r}")
+    letter = payload.get("letter")
+    if not isinstance(letter, str) or not letter or letter != expected_letter:
+        raise ValueError(f"INVALID_PHASE_HANDSHAKE(d1-r1-foreground-verified): letter mismatch {letter!r} != {expected_letter!r}")
+    if payload.get("foregroundVerified") is not True:
+        raise ValueError("INVALID_PHASE_HANDSHAKE(d1-r1-foreground-verified): foregroundVerified must be true")
+    if payload.get("draftsVerified") is not True:
+        raise ValueError("INVALID_PHASE_HANDSHAKE(d1-r1-foreground-verified): draftsVerified must be true")
+    before_sec = payload.get("timerBeforeSec")
+    after_sec = payload.get("timerAfterSec")
+    if not _is_exact_int(before_sec) or not _is_exact_int(after_sec):
+        raise ValueError("INVALID_PHASE_HANDSHAKE(d1-r1-foreground-verified): timerBeforeSec/timerAfterSec must be integers")
+    if before_sec <= 0 or after_sec <= 0:
+        raise ValueError(f"INVALID_PHASE_HANDSHAKE(d1-r1-foreground-verified): timer values must be > 0 ({before_sec}->{after_sec})")
+    if after_sec > before_sec + 1:
+        raise ValueError(
+            f"INVALID_PHASE_HANDSHAKE(d1-r1-foreground-verified): timer appears reset ({before_sec} -> {after_sec})"
+        )
+    return payload
+
+
+def validate_d1_r2_ready_handshake(payload: object, expected_letter: str) -> dict:
+    if not isinstance(payload, dict):
+        raise ValueError("INVALID_PHASE_HANDSHAKE(d1-r2-peer-ready-to-submit): payload must be a JSON object")
+    if not _is_exact_int(payload.get("round")) or payload.get("round") != 2:
+        raise ValueError(f"INVALID_PHASE_HANDSHAKE(d1-r2-peer-ready-to-submit): expected round=2, got {payload.get('round')!r}")
+    letter = payload.get("letter")
+    if not isinstance(letter, str) or not letter or letter != expected_letter:
+        raise ValueError(f"INVALID_PHASE_HANDSHAKE(d1-r2-peer-ready-to-submit): letter mismatch {letter!r} != {expected_letter!r}")
+    if payload.get("answersTyped") is not True:
+        raise ValueError("INVALID_PHASE_HANDSHAKE(d1-r2-peer-ready-to-submit): answersTyped must be true")
+    return payload
+
+
 class MinimalWS:
     """Minimal RFC6455 client for synthetic mid-round anti-hijack probes."""
 
@@ -425,10 +474,28 @@ async def run_web_host_mode(
             )
 
             # Fill Round 1 answers: duplicate cat 0 (5 pts) + unique cat 1 (10 pts) = 15 pts
-            phase = "round1_submit_and_vote"
+            # Do NOT click #finishBtn yet so the legitimate 15s rush countdown does not expire
+            # while Native Guest is still cycling background -> foreground and asserting drafts/timer.
+            phase = "round1_fill_and_wait_foreground_verified"
             await page.fill("#answers input[data-cat='İsim']", f"{p1}li")
             await page.fill("#answers input[data-cat='Şehir']", f"{p1}dana")
             await logger.screenshot(page, "round1")
+
+            fg_handshake = await coord_wait(
+                base_http,
+                "d1-r1-foreground-verified",
+                timeout_s=gameplay_timeout_s,
+                phase_label="PHASE_HANDSHAKE_TIMEOUT",
+                logger=logger,
+            )
+            validate_d1_r1_foreground_handshake(fg_handshake, lt1)
+            logger.note(
+                f"round1_foreground_verified timerBeforeSec={fg_handshake['timerBeforeSec']} "
+                f"timerAfterSec={fg_handshake['timerAfterSec']}"
+            )
+
+            phase = "round1_submit_and_vote"
+            await page.wait_for_selector("#finishBtn:visible", timeout=5000)
             await page.click("#finishBtn")
 
             await page.wait_for_selector(".vote-player:visible", timeout=int(gameplay_timeout_s * 1000))
@@ -484,10 +551,24 @@ async def run_web_host_mode(
             phase = "round2_anti_hijack"
             await run_anti_hijack_probes(port, base_http, code, guest_name)
 
-            phase = "round2_submit_and_vote"
+            # Fill Round 2 answers, notify peer of reload completion, and wait until peer finishes
+            # typing both answers before clicking #finishBtn (avoids accidental early 15s rush).
+            phase = "round2_wait_peer_ready_to_submit"
             await page.fill("#answers input[data-cat='İsim']", f"{p2}li")
             await page.fill("#answers input[data-cat='Şehir']", f"{p2}zmir")
             await asyncio.to_thread(coord_post, base_http, "d1-r2-web-reloaded", {"reloaded": True, "letter": lt2, "prefix": p2})
+            r2_ready = await coord_wait(
+                base_http,
+                "d1-r2-peer-ready-to-submit",
+                timeout_s=gameplay_timeout_s,
+                phase_label="PHASE_HANDSHAKE_TIMEOUT",
+                logger=logger,
+            )
+            validate_d1_r2_ready_handshake(r2_ready, lt2)
+            logger.note("round2_peer_ready_to_submit_verified")
+
+            phase = "round2_submit_and_vote"
+            await page.wait_for_selector("#finishBtn:visible", timeout=5000)
             await page.click("#finishBtn")
 
             await page.wait_for_selector(".vote-player:visible", timeout=int(gameplay_timeout_s * 1000))
@@ -741,7 +822,11 @@ async def run_web_guest_mode(
 
 
 async def _drive_browser_guest_counterpart(
-    port: int, guest_name: str, gameplay_timeout_s: float, startup_delay_s: float = 0.0
+    port: int,
+    guest_name: str,
+    gameplay_timeout_s: float,
+    startup_delay_s: float = 0.0,
+    fg_delay_s: float = 0.0,
 ) -> None:
     """Real Chromium /oyun counterpart standing in for Native Guest during Linux/Mac dry-run self-test."""
     base_http = f"http://127.0.0.1:{port}"
@@ -763,10 +848,44 @@ async def _drive_browser_guest_counterpart(
             await page.wait_for_selector("#room:visible")
 
             r1 = await coord_wait(base_http, "d1-r1-web-started", timeout_s=gameplay_timeout_s)
-            p1 = ascii_safe_prefix(r1["letter"])
+            lt1 = str(r1["letter"])
+            p1 = ascii_safe_prefix(lt1)
             await page.wait_for_selector("#answers input:visible")
             await page.fill("#answers input[data-cat='İsim']", f"{p1}li")
             await page.fill("#answers input[data-cat='Şehir']", f"{p1}nkara")
+            before_sec = parse_timer_seconds(await page.inner_text("#timer"))
+            assert before_sec is not None and before_sec > 0, "Guest R1 timer unreadable before fg delay"
+
+            # Simulate slow background -> foreground recovery (e.g. >15s rush window) before signaling Web Host.
+            if fg_delay_s > 0:
+                bg_tab = await ctx.new_page()
+                await bg_tab.bring_to_front()
+                await asyncio.sleep(fg_delay_s)
+                await page.bring_to_front()
+                await bg_tab.close()
+
+            # Verify live round, letter, monotonic non-reset timer, and both draft fields survived!
+            assert await page.is_visible("#answers input[data-cat='İsim']"), "R1 prematurely left round screen before foreground handshake"
+            assert (await page.inner_text("#letter")).strip() == lt1, "R1 letter changed across slow foreground wait"
+            after_sec = parse_timer_seconds(await page.inner_text("#timer"))
+            assert after_sec is not None and 0 < after_sec <= before_sec + 1, (
+                f"R1 timer invalid/reset across slow foreground wait: {before_sec} -> {after_sec}"
+            )
+            assert (await page.input_value("#answers input[data-cat='İsim']")) == f"{p1}li"
+            assert (await page.input_value("#answers input[data-cat='Şehir']")) == f"{p1}nkara"
+            await asyncio.to_thread(
+                coord_post,
+                base_http,
+                "d1-r1-foreground-verified",
+                {
+                    "round": 1,
+                    "letter": lt1,
+                    "foregroundVerified": True,
+                    "draftsVerified": True,
+                    "timerBeforeSec": before_sec,
+                    "timerAfterSec": after_sec,
+                },
+            )
             await page.click("#finishBtn")
 
             await page.wait_for_selector(".vote-player:visible")
@@ -778,7 +897,8 @@ async def _drive_browser_guest_counterpart(
             await asyncio.to_thread(coord_post, base_http, "d1-r1-peer-done", {"round": 1})
 
             r2 = await coord_wait(base_http, "d1-r2-web-started", timeout_s=gameplay_timeout_s)
-            p2 = ascii_safe_prefix(r2["letter"])
+            lt2 = str(r2["letter"])
+            p2 = ascii_safe_prefix(lt2)
             await page.wait_for_function("() => round === 2 && document.querySelectorAll('#answers input').length === 2")
             await asyncio.to_thread(coord_post, base_http, "d1-r2-peer-in-round", {"round": 2})
 
@@ -786,6 +906,14 @@ async def _drive_browser_guest_counterpart(
             await page.wait_for_function("() => !!hostPeer?.open")
             await page.fill("#answers input[data-cat='İsim']", f"{p2}li")
             await page.fill("#answers input[data-cat='Şehir']", f"{p2}ntalya")
+            assert (await page.input_value("#answers input[data-cat='İsim']")) == f"{p2}li"
+            assert (await page.input_value("#answers input[data-cat='Şehir']")) == f"{p2}ntalya"
+            await asyncio.to_thread(
+                coord_post,
+                base_http,
+                "d1-r2-peer-ready-to-submit",
+                {"round": 2, "letter": lt2, "answersTyped": True},
+            )
             await page.click("#finishBtn")
 
             await page.wait_for_selector(".vote-player:visible")
@@ -877,19 +1005,25 @@ async def _drive_browser_host_counterpart(
 
 
 async def run_self_test(
-    port: int, out_dir: pathlib.Path, startup_timeout_s: float, gameplay_timeout_s: float, startup_delay_s: float
+    port: int,
+    out_dir: pathlib.Path,
+    startup_timeout_s: float,
+    gameplay_timeout_s: float,
+    startup_delay_s: float,
+    fg_delay_s: float = 0.0,
 ) -> None:
     """Dry-run both real-web directions on Linux/macOS using a second real Chromium /oyun peer."""
     await asyncio.gather(
         run_web_host_mode(port, out_dir, "SimGuest", startup_timeout_s, gameplay_timeout_s),
-        _drive_browser_guest_counterpart(port, "SimGuest", gameplay_timeout_s, startup_delay_s),
+        _drive_browser_guest_counterpart(port, "SimGuest", gameplay_timeout_s, startup_delay_s, fg_delay_s),
     )
     await asyncio.gather(
         run_web_guest_mode(port, out_dir, "WebGuest", startup_timeout_s, gameplay_timeout_s),
         _drive_browser_host_counterpart(port, "SimHost", "WebGuest", gameplay_timeout_s, startup_delay_s),
     )
     print(
-        f"PASS [RealWeb:self-test] Both D1 (web-host) and D2 (web-guest) browser-vs-browser dry-run passed (startup_delay_s={startup_delay_s})",
+        f"PASS [RealWeb:self-test] Both D1 (web-host) and D2 (web-guest) browser-vs-browser dry-run passed "
+        f"(startup_delay_s={startup_delay_s}, fg_delay_s={fg_delay_s})",
         flush=True,
     )
 
@@ -915,6 +1049,7 @@ def main() -> int:
     parser.add_argument("--gameplay-timeout", type=float, default=None)
     parser.add_argument("--timeout", type=float, default=75.0, help="Alias for --gameplay-timeout")
     parser.add_argument("--startup-delay-s", type=float, default=0.0, help="Simulated slow simulator startup delay (self-test only)")
+    parser.add_argument("--fg-delay-s", type=float, default=0.0, help="Simulated slow foreground recovery wait in D1 R1 (self-test only)")
     args = parser.parse_args()
 
     gameplay_timeout = args.gameplay_timeout if args.gameplay_timeout is not None else args.timeout
@@ -924,7 +1059,7 @@ def main() -> int:
     elif args.mode == "web-guest":
         asyncio.run(run_web_guest_mode(args.port, out_dir, args.guest_name or "WebGuest", args.startup_timeout, gameplay_timeout))
     else:
-        asyncio.run(run_self_test(args.port, out_dir, args.startup_timeout, gameplay_timeout, args.startup_delay_s))
+        asyncio.run(run_self_test(args.port, out_dir, args.startup_timeout, gameplay_timeout, args.startup_delay_s, args.fg_delay_s))
     return 0
 
 

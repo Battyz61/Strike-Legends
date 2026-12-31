@@ -423,25 +423,36 @@ final class IsimSehirUITests: XCTestCase {
 
         // Background -> foreground mid-Round 1 preserves live round, remaining timer, and both draft fields
         let d1SecBeforeBg = parseRemainingSeconds(fromTimerLabel: roundTimer.label)
-        XCTAssertNotNil(d1SecBeforeBg, "Arka plan öncesi Tur 1 süresi okunamadı: \(roundTimer.label)")
+        guard let beforeSec = d1SecBeforeBg, beforeSec > 0 else {
+            XCTFail("Arka plan öncesi Tur 1 süresi okunamadı: \(roundTimer.label)")
+            return
+        }
         cycleBackgroundAndReturnToForeground(app, context: "D1Round1Guest")
         XCTAssertTrue(roundTimer.waitForExistence(timeout: 12), "Arka plan sonrası Tur 1 korunmadı.")
         XCTAssertTrue(roundTimer.label.contains(lt1), "Arka plan sonrası Tur 1 harfi değişti: \(roundTimer.label)")
-        if let beforeSec = d1SecBeforeBg {
-            let afterSec = parseRemainingSeconds(fromTimerLabel: roundTimer.label)
-            XCTAssertNotNil(afterSec, "Arka plan sonrası Tur 1 süresi okunamadı: \(roundTimer.label)")
-            if let afterSec {
-                XCTAssertGreaterThan(afterSec, 0, "Arka plan sonrası Tur 1 süresi sıfırlanmamalı: \(roundTimer.label)")
-                XCTAssertLessThanOrEqual(
-                    afterSec,
-                    beforeSec + 1,
-                    "Arka plan sonrası Tur 1 süresi başa sarıldı (önce=\(beforeSec), sonra=\(afterSec))."
-                )
-            }
+        let d1SecAfterBg = parseRemainingSeconds(fromTimerLabel: roundTimer.label)
+        guard let afterSec = d1SecAfterBg else {
+            XCTFail("Arka plan sonrası Tur 1 süresi okunamadı: \(roundTimer.label)")
+            return
         }
+        XCTAssertGreaterThan(afterSec, 0, "Arka plan sonrası Tur 1 süresi sıfırlanmamalı: \(roundTimer.label)")
+        XCTAssertLessThanOrEqual(
+            afterSec,
+            beforeSec + 1,
+            "Arka plan sonrası Tur 1 süresi başa sarıldı (önce=\(beforeSec), sonra=\(afterSec))."
+        )
         XCTAssertEqual(answer0.value as? String, "\(p1)li", "Arka plan sonrası Tur 1 1. taslak kayboldu.")
         XCTAssertEqual(answer1.value as? String, "\(p1)nkara", "Arka plan sonrası Tur 1 2. taslak kayboldu.")
 
+        // Signal verified foreground + draft + timer state so Web Host can now submit without triggering an early rush.
+        try coordPost(httpBase, key: "d1-r1-foreground-verified", payload: [
+            "round": 1,
+            "letter": lt1,
+            "foregroundVerified": true,
+            "draftsVerified": true,
+            "timerBeforeSec": beforeSec,
+            "timerAfterSec": afterSec
+        ])
         tapScrollingIfNeeded(app.buttons["btn-submit"], in: app)
 
         // Round 1 Voting & exact 15/15 score parity
@@ -473,11 +484,20 @@ final class IsimSehirUITests: XCTestCase {
         // Wait until real Web Host finishes page.reload(), verifies same guestKey reconnect & anti-hijack
         _ = coordWait(httpBase, key: "d1-r2-web-reloaded", timeout: 45)
         XCTAssertTrue(roundTimer.waitForExistence(timeout: 15), "Web Host reload sonrası Tur 2 ekranı korunmadı.")
+        XCTAssertTrue(roundTimer.label.contains(lt2), "Web Host reload sonrası Tur 2 harfi değişti: \(roundTimer.label)")
 
         answer0.tap()
         answer0.typeText("\(p2)li")
         answer1.tap()
         answer1.typeText("\(p2)ntalya")
+        XCTAssertEqual(answer0.value as? String, "\(p2)li", "D1 Tur 2 1. cevap yazılmadı.")
+        XCTAssertEqual(answer1.value as? String, "\(p2)ntalya", "D1 Tur 2 2. cevap yazılmadı.")
+        // Signal Round 2 answers typed so Web Host does not trigger 15s rush before Native Guest finishes typing.
+        try coordPost(httpBase, key: "d1-r2-peer-ready-to-submit", payload: [
+            "round": 2,
+            "letter": lt2,
+            "answersTyped": true
+        ])
         tapScrollingIfNeeded(app.buttons["btn-submit"], in: app)
 
         // Round 2 Voting & exact 30/30 cumulative score parity (once-only scoring)

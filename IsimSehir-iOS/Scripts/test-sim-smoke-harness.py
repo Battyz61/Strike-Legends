@@ -355,9 +355,10 @@ def test_web_peer_parser_and_dry_run() -> None:
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/_test-coord/smoke-check", timeout=5) as resp:
                 assert json.loads(resp.read().decode("utf-8")) == {"ok": True}
 
-            # 1) Slow-startup regression: startup_delay_s (14s) STRICTLY EXCEEDS gameplay_timeout (12s),
-            #    while startup_timeout (35s) accommodates slow Simulator/XCUITest launch!
-            #    MUST PASS both D1 (web-host) and D2 (web-guest) with real Chromium /oyun (2 rounds, reload, anti-hijack, 30/30).
+            # 1) Slow-startup + slow-foreground regression:
+            #    startup_delay_s (24s) STRICTLY EXCEEDS gameplay_timeout (22s), while startup_timeout (35s) accommodates startup;
+            #    fg_delay_s (18s) STRICTLY EXCEEDS the 15s product rush countdown while staying inside gameplay_timeout (22s),
+            #    proving Web Host waits for validated d1-r1-foreground-verified before clicking #finishBtn!
             res = subprocess.run(
                 [
                     pw_python,
@@ -372,20 +373,25 @@ def test_web_peer_parser_and_dry_run() -> None:
                     "--startup-timeout",
                     "35",
                     "--gameplay-timeout",
-                    "12",
+                    "22",
                     "--startup-delay-s",
-                    "14",
+                    "24",
+                    "--fg-delay-s",
+                    "18",
                 ],
                 cwd=str(repo_root),
                 capture_output=True,
                 text=True,
-                timeout=150,
+                timeout=180,
             )
-            assert res.returncode == 0, f"Slow-startup real-web dry-run failed (rc={res.returncode}):\nSTDOUT:\n{res.stdout}\nSTDERR:\n{res.stderr}"
+            assert res.returncode == 0, f"Slow-startup/slow-fg real-web dry-run failed (rc={res.returncode}):\nSTDOUT:\n{res.stdout}\nSTDERR:\n{res.stderr}"
             assert "PASS [RealWeb:web-host]" in res.stdout
             assert "PASS [RealWeb:web-guest]" in res.stdout
             assert "PASS [RealWeb:self-test]" in res.stdout
-            assert "startup_delay_s=14.0" in res.stdout
+            assert "startup_delay_s=24.0" in res.stdout
+            assert "fg_delay_s=18.0" in res.stdout
+            assert "round1_foreground_verified" in res.stdout
+            assert "round2_peer_ready_to_submit_verified" in res.stdout
             assert (out_dir / "d1-web-host-browser.log").exists()
             assert (out_dir / "d2-web-guest-browser.log").exists()
             assert (out_dir / "d1-web-host-round2-results.png").exists()
@@ -402,7 +408,7 @@ def test_web_peer_parser_and_dry_run() -> None:
             ]:
                 assert not uuid_pat.search(content), f"Raw UUID token leaked in {label}"
                 assert not gk_pat.search(content), f"Raw guestKey (gk_...) leaked in {label}"
-            # Direct redaction helper unit checks (purely synthetic fixtures — no real/prior CI keys)
+            # Direct redaction + phase handshake validator unit checks (purely synthetic fixtures — no real/prior CI keys)
             web_mod = load_module("sim_real_web_peer_redaction", SCRIPTS_DIR / "sim-real-web-peer.py")
             sample_str = '{"token":"11111111-2222-3333-4444-555555555555","guestKey":"gk_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"} raw=gk_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'
             redacted_str = web_mod.redact_secrets(sample_str)
@@ -410,6 +416,46 @@ def test_web_peer_parser_and_dry_run() -> None:
             assert "[REDACTED_TOKEN]" in redacted_str and "[REDACTED_GUEST_KEY]" in redacted_str
             redacted_dict = web_mod.redact_obj({"guestKey": "gk_cccccccccccccccccccccccccccccccc", "hostToken": "11111111-2222-3333-4444-555555555555"})
             assert redacted_dict == {"guestKey": "[REDACTED_GUEST_KEY]", "hostToken": "[REDACTED_TOKEN]"}
+
+            # Phase handshake validator unit checks (valid + fail-closed invalid cases)
+            valid_r1 = {
+                "round": 1,
+                "letter": "A",
+                "foregroundVerified": True,
+                "draftsVerified": True,
+                "timerBeforeSec": 80,
+                "timerAfterSec": 72,
+            }
+            assert web_mod.validate_d1_r1_foreground_handshake(valid_r1, "A") == valid_r1
+            assert web_mod.validate_d1_r2_ready_handshake({"round": 2, "letter": "B", "answersTyped": True}, "B")["round"] == 2
+            for bad_r1 in [
+                None,
+                {},
+                {**valid_r1, "round": 2},
+                {**valid_r1, "round": True},
+                {**valid_r1, "letter": "Z"},
+                {**valid_r1, "foregroundVerified": False},
+                {**valid_r1, "draftsVerified": False},
+                {**valid_r1, "timerBeforeSec": True},
+                {**valid_r1, "timerAfterSec": 0},
+                {**valid_r1, "timerAfterSec": 85},
+            ]:
+                try:
+                    web_mod.validate_d1_r1_foreground_handshake(bad_r1, "A")
+                    raise AssertionError(f"Expected ValueError for bad R1 handshake: {bad_r1}")
+                except ValueError as err:
+                    assert "INVALID_PHASE_HANDSHAKE" in str(err)
+            for bad_r2 in [
+                None,
+                {"round": 1, "letter": "B", "answersTyped": True},
+                {"round": 2, "letter": "C", "answersTyped": True},
+                {"round": 2, "letter": "B", "answersTyped": False},
+            ]:
+                try:
+                    web_mod.validate_d1_r2_ready_handshake(bad_r2, "B")
+                    raise AssertionError(f"Expected ValueError for bad R2 handshake: {bad_r2}")
+                except ValueError as err:
+                    assert "INVALID_PHASE_HANDSHAKE" in str(err)
 
             # 2) Fail-closed startup timeout + safe token/guestKey redaction check (fresh relay without any peer):
             out_fail = pathlib.Path(tmpdir) / "fail-artifacts"
@@ -476,13 +522,335 @@ def test_web_peer_parser_and_dry_run() -> None:
                 except subprocess.TimeoutExpired:
                     relay2.kill()
 
-            print("PASS real Chromium /oyun slow-startup regression (14s delay > 12s gameplay timeout) + fail-closed startup timeout & token/guestKey redaction")
+            # 3) Live fail-closed tests for INVALID and MISSING d1-r1-foreground-verified phase handshake
+            async def _run_live_handshake_fail_case(case_name: str) -> None:
+                out_case = pathlib.Path(tmpdir) / f"fail-handshake-{case_name}"
+                rlog = pathlib.Path(tmpdir) / f"relay-hs-{case_name}.log"
+                with open(rlog, "w", encoding="utf-8") as rfh:
+                    rproc = subprocess.Popen(
+                        ["node", str(SCRIPTS_DIR / "local-relay-server.mjs")],
+                        cwd=str(repo_root),
+                        stdout=rfh,
+                        stderr=subprocess.STDOUT,
+                    )
+                wproc = None
+                ws = None
+                try:
+                    cport = None
+                    for _ in range(60):
+                        cport = parser_mod.parse_relay_port(rlog.read_text(encoding="utf-8", errors="replace"))
+                        if cport is not None:
+                            break
+                        await asyncio.sleep(0.15)
+                    assert cport is not None
+                    wproc = subprocess.Popen(
+                        [
+                            pw_python,
+                            "-u",
+                            str(SCRIPTS_DIR / "sim-real-web-peer.py"),
+                            "--mode",
+                            "web-host",
+                            "--port",
+                            str(cport),
+                            "--output-dir",
+                            str(out_case),
+                            "--startup-timeout",
+                            "15",
+                            "--gameplay-timeout",
+                            "5",
+                        ],
+                        cwd=str(repo_root),
+                        stdout=subprocess.PIPE,
+                        stderr=subprocess.STDOUT,
+                        text=True,
+                    )
+                    base_http = f"http://127.0.0.1:{cport}"
+                    ready_info = await web_mod.coord_wait(base_http, "d1-web-host-ready", timeout_s=15.0)
+                    code = ready_info["roomCode"]
+                    await asyncio.to_thread(
+                        web_mod.coord_post,
+                        base_http,
+                        "d1-peer-entering",
+                        {"entering": True, "guestName": "SimGuest", "roomCode": code},
+                    )
+                    ws = await LoopbackWS.connect("127.0.0.1", cport, f"/api/room-relay/{code}", base_http)
+                    await ws.send_json({"type": "hello", "role": "guest", "token": "11111111-2222-3333-4444-555555555555"})
+                    assert json.loads(await ws.recv_text(5))["type"] == "ready"
+                    await ws.send_json({"type": "data", "data": {"type": "join", "name": "SimGuest", "avatar": 1}})
+                    r1_info = await web_mod.coord_wait(base_http, "d1-r1-web-started", timeout_s=15.0)
+                    if case_name == "invalid":
+                        await asyncio.to_thread(
+                            web_mod.coord_post,
+                            base_http,
+                            "d1-r1-foreground-verified",
+                            {
+                                "round": 1,
+                                "letter": "WRONG_" + str(r1_info["letter"]),
+                                "foregroundVerified": False,
+                                "draftsVerified": True,
+                                "timerBeforeSec": 80,
+                                "timerAfterSec": 90,
+                            },
+                        )
+                    deadline = time.monotonic() + 20.0
+                    while time.monotonic() < deadline and wproc.poll() is None:
+                        await asyncio.sleep(0.2)
+                    assert wproc.poll() is not None, f"web-host did not exit fail-closed for {case_name} handshake"
+                    assert wproc.returncode != 0, f"web-host unexpectedly exited 0 for {case_name} handshake"
+                    diag_text = (out_case / "d1-web-host-diag.json").read_text(encoding="utf-8")
+                    log_text = (out_case / "d1-web-host-browser.log").read_text(encoding="utf-8")
+                    diag = json.loads(diag_text)
+                    expected_tag = "INVALID_PHASE_HANDSHAKE" if case_name == "invalid" else "PHASE_HANDSHAKE_TIMEOUT"
+                    assert expected_tag in diag.get("error", ""), f"Expected {expected_tag}, got {diag}"
+                    assert not uuid_pat.search(diag_text) and not gk_pat.search(diag_text)
+                    assert not uuid_pat.search(log_text) and not gk_pat.search(log_text)
+                finally:
+                    if ws is not None:
+                        try:
+                            await ws.close()
+                        except Exception:
+                            pass
+                    if wproc is not None and wproc.poll() is None:
+                        wproc.terminate()
+                        try:
+                            wproc.wait(timeout=5)
+                        except subprocess.TimeoutExpired:
+                            wproc.kill()
+                    rproc.terminate()
+                    try:
+                        rproc.wait(timeout=5)
+                    except subprocess.TimeoutExpired:
+                        rproc.kill()
+
+            asyncio.run(_run_live_handshake_fail_case("invalid"))
+            asyncio.run(_run_live_handshake_fail_case("missing"))
+
+            print(
+                "PASS real Chromium /oyun slow-startup (24s>22s) + slow-foreground (18s>15s rush) dry-run, "
+                "fail-closed startup/invalid/missing phase handshakes & token/guestKey redaction"
+            )
         finally:
             relay_proc.terminate()
             try:
                 relay_proc.wait(timeout=5)
             except subprocess.TimeoutExpired:
                 relay_proc.kill()
+
+
+def test_rush_expiration_while_background() -> None:
+    """
+    Separate deterministic regression on real Chromium /oyun + local RoomRelay (Linux web/relay runtime;
+    distinct from native macOS Simulator evidence):
+    When a guest holds both typed answers while backgrounded (tab hidden) and the host's legitimate 15s
+    rushCountdown expires naturally, the guest auto-submits its exact typed answers once-only, the host
+    acknowledges (answerAck + answersReady), both transition cleanly to phase='voting', and voting settles
+    once-only with exact 15/15 score parity.
+    """
+    parser_mod = load_module("parse_relay_ready_rush", SCRIPTS_DIR / "parse-relay-ready.py")
+    web_mod = load_module("sim_real_web_peer_rush", SCRIPTS_DIR / "sim-real-web-peer.py")
+    from playwright.async_api import async_playwright
+
+    repo_root = IOS_DIR.parent
+
+    async def _run() -> None:
+        with tempfile.TemporaryDirectory(prefix="sim-rush-bg-") as tmpdir:
+            rlog = pathlib.Path(tmpdir) / "relay.log"
+            with open(rlog, "w", encoding="utf-8") as rf:
+                rproc = subprocess.Popen(
+                    ["node", str(SCRIPTS_DIR / "local-relay-server.mjs")],
+                    cwd=str(repo_root),
+                    stdout=rf,
+                    stderr=subprocess.STDOUT,
+                )
+            try:
+                port = None
+                for _ in range(60):
+                    port = parser_mod.parse_relay_port(rlog.read_text(encoding="utf-8", errors="replace"))
+                    if port is not None:
+                        break
+                    await asyncio.sleep(0.15)
+                assert port is not None
+                base_http = f"http://127.0.0.1:{port}"
+
+                guest_sent: list[dict] = []
+                guest_recv: list[dict] = []
+                host_sent: list[dict] = []
+                non_hello_raw: list[str] = []
+
+                def _capture(bucket: list[dict], frame: str) -> None:
+                    if not isinstance(frame, str) or frame in ("ping", "pong"):
+                        return
+                    if '"type":"hello"' not in frame:
+                        non_hello_raw.append(frame)
+                    try:
+                        obj = json.loads(frame)
+                        if isinstance(obj, dict):
+                            bucket.append(obj)
+                    except Exception:
+                        pass
+
+                async with async_playwright() as p:
+                    browser = await web_mod.launch_browser(p)
+                    h_ctx = await browser.new_context(viewport={"width": 1200, "height": 900}, reduced_motion="reduce")
+                    g_ctx = await browser.new_context(viewport={"width": 1200, "height": 900}, reduced_motion="reduce")
+                    h_page = await h_ctx.new_page()
+                    g_page = await g_ctx.new_page()
+                    await h_page.route(lambda url: not url.startswith(base_http), lambda r: r.abort())
+                    await g_page.route(lambda url: not url.startswith(base_http), lambda r: r.abort())
+                    h_page.on("websocket", lambda ws: ws.on("framesent", lambda f: _capture(host_sent, f)))
+                    g_page.on(
+                        "websocket",
+                        lambda ws: (
+                            ws.on("framesent", lambda f: _capture(guest_sent, f)),
+                            ws.on("framereceived", lambda f: _capture(guest_recv, f)),
+                        ),
+                    )
+                    try:
+                        await h_page.goto(
+                            base_http
+                            + "/oyun?mode=create&name=WebHost&avatar=0&duration=90&wheel=off&playerLimit=4&roundLimit=3&categories=İsim,Şehir&letters=ABCDEFHKLMNPRSTVY",
+                            wait_until="domcontentloaded",
+                        )
+                        await h_page.wait_for_selector("#room:visible")
+                        await h_page.wait_for_function(
+                            "() => peer?.open && /^\\d{6}$/.test((document.getElementById('roomCode')?.textContent || '').trim())"
+                        )
+                        code = (await h_page.inner_text("#roomCode")).strip()
+
+                        await g_page.goto(
+                            base_http + f"/oyun?mode=join&name=RushGuest&avatar=1&code={code}",
+                            wait_until="domcontentloaded",
+                        )
+                        await g_page.wait_for_selector("#room:visible")
+                        await h_page.wait_for_function("() => onlinePlayers['RushGuest']?.conn?.open")
+
+                        await h_page.locator("#startBtn").scroll_into_view_if_needed()
+                        await h_page.click("#startBtn")
+                        await h_page.wait_for_selector("#answers input:visible")
+                        await g_page.wait_for_selector("#answers input:visible")
+                        lt1 = (await h_page.inner_text("#letter")).strip()
+                        p1 = web_mod.ascii_safe_prefix(lt1)
+
+                        # Guest types BOTH answers and does NOT submit; background guest tab via tab switch + hidden visibilityState
+                        # (headless Chromium keeps document.visibilityState='visible' on tab switch alone, so dispatch visibilitychange too).
+                        g_ans0 = f"{p1}li"
+                        g_ans1 = f"{p1}nkara"
+                        await g_page.fill("#answers input[data-cat='İsim']", g_ans0)
+                        await g_page.fill("#answers input[data-cat='Şehir']", g_ans1)
+                        bg_tab = await g_ctx.new_page()
+                        await bg_tab.bring_to_front()
+                        await g_page.evaluate(
+                            """() => {
+                                Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
+                                Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+                                document.dispatchEvent(new Event('visibilitychange'));
+                            }"""
+                        )
+                        assert (await g_page.evaluate("() => document.visibilityState")) == "hidden", (
+                            "Guest tab did not enter hidden state for background rush-expiry regression"
+                        )
+
+                        # Host fills & clicks finish -> starts legitimate 15s rushCountdown!
+                        await h_page.fill("#answers input[data-cat='İsim']", f"{p1}li")
+                        await h_page.fill("#answers input[data-cat='Şehir']", f"{p1}dana")
+                        await h_page.click("#finishBtn")
+
+                        # Wait for natural 15s rush expiration -> auto-submit + answerAck + answersReady -> voting!
+                        await h_page.wait_for_selector(".vote-player:visible", timeout=28000)
+                        await g_page.evaluate(
+                            """() => {
+                                Object.defineProperty(document, 'hidden', { configurable: true, get: () => false });
+                                Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' });
+                                document.dispatchEvent(new Event('visibilitychange'));
+                            }"""
+                        )
+                        await g_page.bring_to_front()
+                        await bg_tab.close()
+                        await g_page.wait_for_selector(".vote-player:visible", timeout=10000)
+
+                        # Assert wire sequence: rushCountdown received, guest auto-submitted exact typed payload ONCE-ONLY,
+                        # host emitted answerAck + answersReady, both pages in phase='voting'.
+                        rush_msgs = [
+                            m.get("data", {})
+                            for m in guest_recv
+                            if m.get("type") == "data" and isinstance(m.get("data"), dict) and m["data"].get("type") == "rushCountdown"
+                        ]
+                        assert rush_msgs and rush_msgs[0].get("remaining") == 15, f"Missing rushCountdown(15): {rush_msgs}"
+
+                        guest_answer_msgs = [
+                            m.get("data", {})
+                            for m in guest_sent
+                            if m.get("type") == "data"
+                            and isinstance(m.get("data"), dict)
+                            and m["data"].get("type") == "answers"
+                            and m["data"].get("round") == 1
+                        ]
+                        assert len(guest_answer_msgs) == 1, f"Expected exactly 1 auto-submitted answers frame, got {len(guest_answer_msgs)}"
+                        submitted_list = guest_answer_msgs[0].get("answers", {}).get("RushGuest", [])
+                        submitted_map = {item["cat"]: item["val"] for item in submitted_list}
+                        assert submitted_map == {"İsim": g_ans0, "Şehir": g_ans1}, (
+                            f"Auto-submitted draft payload mismatch: {submitted_map}"
+                        )
+
+                        host_ack_msgs = [
+                            m.get("data", {})
+                            for m in host_sent
+                            if m.get("type") == "data" and isinstance(m.get("data"), dict) and m["data"].get("type") == "answerAck"
+                        ]
+                        host_ready_msgs = [
+                            m.get("data", {})
+                            for m in host_sent
+                            if m.get("type") == "data" and isinstance(m.get("data"), dict) and m["data"].get("type") == "answersReady"
+                        ]
+                        assert host_ack_msgs, "Host did not send answerAck after guest rush auto-submit"
+                        assert host_ready_msgs, "Host did not send answersReady after guest rush auto-submit"
+
+                        assert (await h_page.evaluate("() => roundState?.phase")) == "voting"
+                        assert (await g_page.evaluate("() => roundState?.phase")) == "voting"
+
+                        # Complete voting on both sides -> exact once-only 15/15 score parity
+                        for pg in (h_page, g_page):
+                            for btn in await pg.locator("[data-vote-action=yes]:visible").all():
+                                await btn.click()
+                            await pg.click("#finishBtn")
+                        await h_page.wait_for_selector(".result-hero:visible", timeout=15000)
+                        await g_page.wait_for_selector(".result-hero:visible", timeout=15000)
+                        h_scores = await h_page.evaluate("() => netScores")
+                        g_scores = await g_page.evaluate("() => netScores")
+                        assert h_scores == {"WebHost": 15, "RushGuest": 15}, f"Host scores mismatch: {h_scores}"
+                        assert g_scores == {"WebHost": 15, "RushGuest": 15}, f"Guest scores mismatch: {g_scores}"
+                        assert (await h_page.evaluate("() => votingFinalizedRound")) == 1
+                        assert (await h_page.evaluate("() => roundState?.phase")) == "results"
+                        assert (await g_page.evaluate("() => roundState?.phase")) == "results"
+                        host_voting_results = [
+                            m.get("data", {})
+                            for m in host_sent
+                            if m.get("type") == "data" and isinstance(m.get("data"), dict) and m["data"].get("type") == "votingResult"
+                        ]
+                        assert len(host_voting_results) == 1, f"Expected exactly 1 votingResult broadcast, got {len(host_voting_results)}"
+
+                        host_tok = await h_page.evaluate(f"() => sessionStorage.getItem('isim-sehir-relay-host:{code}')")
+                        guest_tok = await g_page.evaluate(
+                            f"() => JSON.parse(sessionStorage.getItem('isim-sehir-relay-guest:{code}') || 'null')?.token || null"
+                        )
+                        assert host_tok and len(host_tok) == 36, "Missing host token in rush regression"
+                        assert guest_tok and len(guest_tok) == 36, "Missing guest token in rush regression"
+                        joined_frames = "\n".join(non_hello_raw)
+                        assert host_tok not in joined_frames, "Raw host token leaked in non-hello frame during rush regression"
+                        assert guest_tok not in joined_frames, "Raw guest token leaked in non-hello frame during rush regression"
+                        print(f"PASS deterministic rush-expiration-while-hidden regression (once-only auto-submit={submitted_map}, scores={h_scores})")
+                    finally:
+                        await g_ctx.close()
+                        await h_ctx.close()
+                        await browser.close()
+            finally:
+                rproc.terminate()
+                try:
+                    rproc.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    rproc.kill()
+
+    asyncio.run(_run())
 
 
 def test_no_silent_skip_in_script() -> None:
@@ -528,13 +896,28 @@ def test_no_silent_skip_in_script() -> None:
     assert 'cycleBackgroundAndReturnToForeground(app, context: "D2Round2Host")' in uitest_text
     assert 'parseRemainingSeconds(fromTimerLabel:' in uitest_text
     assert 'answer1.value as? String' in uitest_text
-    print("PASS check-sim-smoke.sh & IsimSehirUITests enforce hard prerequisites, pre-activate guards, monotonic timer/draft checks, independent D1/D2 reporting & no silent skip")
+    assert '"d1-r1-foreground-verified"' in uitest_text
+    assert '"d1-r2-peer-ready-to-submit"' in uitest_text
+
+    # Verify sim-real-web-peer.py validates both D1 phase handshakes BEFORE clicking #finishBtn in R1 & R2
+    peer_text = (SCRIPTS_DIR / "sim-real-web-peer.py").read_text(encoding="utf-8")
+    r1_block = peer_text.split('phase = "round1_fill_and_wait_foreground_verified"', 1)[1].split('phase = "round1_wait_peer_done"', 1)[0]
+    assert 'validate_d1_r1_foreground_handshake(' in r1_block
+    assert r1_block.index('validate_d1_r1_foreground_handshake(') < r1_block.index('await page.click("#finishBtn")')
+    r2_block = peer_text.split('phase = "round2_wait_peer_ready_to_submit"', 1)[1].split('phase = "explicit_leave"', 1)[0]
+    assert 'validate_d1_r2_ready_handshake(' in r2_block
+    assert r2_block.index('validate_d1_r2_ready_handshake(') < r2_block.index('await page.click("#finishBtn")')
+    print(
+        "PASS check-sim-smoke.sh, sim-real-web-peer.py & IsimSehirUITests enforce hard prerequisites, "
+        "pre-activate guards, D1 R1/R2 phase handshakes, monotonic timer/draft checks, independent D1/D2 reporting & no silent skip"
+    )
 
 
 def main() -> None:
     test_parser_fixtures()
     asyncio.run(test_live_relay_and_peer())
     test_web_peer_parser_and_dry_run()
+    test_rush_expiration_while_background()
     test_no_silent_skip_in_script()
     print("ALL SIM SMOKE HARNESS CHECKS PASSED")
 
