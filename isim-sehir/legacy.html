@@ -8,17 +8,19 @@
 
 <meta name="theme-color" content="#FBFAF4"><link href="https://fonts.googleapis.com/css2?family=Patrick+Hand&display=swap" rel="stylesheet"><style id="notebook-theme">
 /* Notebook theme — colors from the supplied design; no gameplay changes. */
-:root{color-scheme:light;--paper:#FBFAF4;--ink:#1C2F6B;--red:#B3261E;--rule:#CBD8F0;--muted:#526184;--line:#8A93AD;--text:var(--ink);--bg:var(--paper);--panel:#fff;--good:#196d49;--bad:var(--red);font-family:"Patrick Hand","Segoe Print",cursive;font-size:18px;color:var(--ink)}
+:root{color-scheme:light;--paper:#FBFAF4;--ink:#1C2F6B;--red:#B3261E;--rule:#CBD8F0;--muted:#526184;--line:#8A93AD;--text:var(--ink);--bg:var(--paper);--panel:#fff;--good:#196d49;--bad:var(--red);--wrap-max:1040px;--game-max:820px;font-family:"Patrick Hand","Segoe Print",cursive;font-size:18px;color:var(--ink)}
 *{box-sizing:border-box}html,body{margin:0;min-height:100%;background:var(--paper)}
 body{min-height:100vh;background-image:linear-gradient(90deg,transparent 0 37px,#b3261e30 37px 39px,transparent 39px),repeating-linear-gradient(transparent 0 31px,var(--rule) 31px 32px);background-attachment:scroll;line-height:1.35;padding:28px clamp(12px,4vw,48px) 40px}
 button,input,select,textarea{font:inherit;color:inherit;min-width:0}button{cursor:pointer;border:2px solid var(--ink);border-radius:6px;background:white;color:var(--ink);padding:8px 14px;line-height:1.15;min-height:40px;transition:background .12s,transform .12s}button:not(:disabled):hover{background:#edf1fa}button:not(:disabled):active{transform:translateY(1px)}button:disabled{cursor:default;opacity:.56}button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #B3261E;outline-offset:3px}input,select{background:white;border:1.5px solid var(--line);border-radius:6px;padding:9px 12px;min-height:44px;max-width:100%;width:100%}input::placeholder{color:#66738e;opacity:1}h1,h2,p{margin:0}h1{font-size:clamp(36px,5vw,56px);line-height:1.04;font-weight:400}h2{font-size:27px;line-height:1.1;font-weight:400}small{font-size:.8em}svg{vertical-align:middle}strong,b{font-weight:700}a{color:var(--ink)}.hidden,[hidden],.hidden-answers{display:none!important}
-.istanbul-night{display:none!important}.wrap{width:min(100%,1040px);margin:0 auto}.hero{text-align:center;margin:6px auto 25px}.hero h1{font-size:clamp(48px,8vw,78px)}.hero-sub{font-size:20px;margin-top:6px}.hero-logo-mark,.hero-badge{display:none}.hero:after{content:"A   K   ?";white-space:pre;display:block;margin:15px auto 0;width:max-content;background:var(--ink);color:#fff;border-radius:6px;padding:4px 20px;font-size:30px;letter-spacing:3px;box-shadow:3px 3px 0 #9aa8cb}
+.istanbul-night{display:none!important}.wrap{width:min(100%,var(--wrap-max));margin:0 auto}.hero{text-align:center;margin:6px auto 25px}.hero h1{font-size:clamp(48px,8vw,78px)}.hero-sub{font-size:20px;margin-top:6px}.hero-logo-mark,.hero-badge{display:none}.hero:after{content:"A   K   ?";white-space:pre;display:block;margin:15px auto 0;width:max-content;background:var(--ink);color:#fff;border-radius:6px;padding:4px 20px;font-size:30px;letter-spacing:3px;box-shadow:3px 3px 0 #9aa8cb}
 .grid{display:grid;grid-template-columns:1.1fr 1fr;gap:20px;align-items:start}.card,.room-surface,.room-header,.room-start,.game-header,.timer-hud,.score,.vote-header,.vote-category,.result-hero,.round-details,.leaderboard,.menu-box,.round-transition-card,.quick-info{background:#fff;border:2px solid var(--ink);border-radius:6px;box-shadow:4px 4px 0 var(--ink)}.card{padding:20px;min-width:0}.card h2{margin:4px 0}.card p{color:var(--muted);font-size:16px;margin:4px 0 15px}.card-icon{display:none}.name-hint,.setup-settings-head,.surface-heading,.selection-heading,.room-status-row,.timer-row,.detail-head,.answer-result-top,.vote-name-row,.vote-summary{display:flex;align-items:center;justify-content:space-between;gap:10px;min-width:0}.name-hint{font-size:16px;margin-bottom:4px}.name-hint span:last-child{color:var(--muted);overflow-wrap:anywhere}.input{margin-bottom:10px}.avatar-picker-label{font-size:16px;margin:5px 0;display:flex;justify-content:space-between;gap:8px}.selected-avatar-name{color:var(--muted)}.avatar-grid{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:5px;margin-bottom:12px}.avatar-choice{padding:3px;min-height:34px;aspect-ratio:1;display:grid;place-items:center;border:1px solid #9ba8c4}.avatar-choice.active,.avatar-choice.selected,.avatar-choice[aria-pressed=true]{border:2px solid var(--red);background:#fff0ed}.avatar-svg{display:block;width:36px;height:36px;flex:none}.avatar-choice .avatar-svg{width:100%;height:100%;max-width:40px;max-height:40px}.settings-row,.room-settings-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px 12px}.setting label,.setup-settings-head small{display:block;color:var(--muted);font-size:14px}.setup-settings-head{margin:10px 0}.setup-settings-head>span{color:var(--red);font-size:14px}.btn,.room-start-btn,.game-submit-btn,.result-next,.rematch-btn{width:100%;background:var(--ink);color:white;border-color:var(--ink);font-size:21px;min-height:48px;padding:10px 16px;box-shadow:2px 2px 0 #9aa8cb}.btn:not(:disabled):hover,.room-start-btn:not(:disabled):hover,.game-submit-btn:not(:disabled):hover{background:#304784}.btn.secondary{background:white;color:var(--ink)}.btn.danger-btn{background:#fff;color:var(--red);border-color:var(--red)}.card>.btn{margin-top:16px}.quick-info{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:20px 0;padding:14px}.quick-item{display:grid;gap:2px;text-align:center}.quick-item span{font-size:15px;color:var(--muted)}
 .screen-room,.screen-game{width:100%;min-width:0}.room-shell,.game-shell{display:grid;gap:16px;min-width:0}.room-shell{grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);align-items:start}.room-header,.room-start{grid-column:1/-1;display:flex;justify-content:space-between;gap:20px;align-items:center;padding:20px}.room-header h1 span,.game-intro h1{color:var(--red)}.room-header p,.room-start span{color:var(--muted);font-size:17px}.room-eyebrow,.surface-heading span,.selection-heading span,.detail-kicker,.result-kicker{font-size:15px;letter-spacing:.07em;color:var(--muted)}.room-code-box{text-align:center;padding:10px;border:1.5px dashed var(--ink);border-radius:6px;min-width:0}.room-code-box>span{display:block;font-size:14px}.room-code-box>strong{display:block;font-size:38px;letter-spacing:.13em;line-height:1.05;color:var(--ink)}.room-code-box>div{flex-wrap:wrap;justify-content:center;margin-top:8px}.room-icon-btn,.reconnect-btn,.secondary-room-btn,.selection-actions button,.subtle-action{font-size:16px;padding:7px 10px;min-height:38px}.room-surface{padding:18px;min-width:0}.surface-heading{margin-bottom:12px}.surface-heading b,.surface-heading em{font-style:normal;font-size:16px;color:var(--muted);white-space:nowrap}.roster{grid-column:1;grid-row:2}.setup{grid-column:1;grid-row:3}.room-shell #categoryPanel{grid-column:2;grid-row:2/4}.players{display:grid;gap:3px}.player{display:flex;align-items:center;gap:9px;border-bottom:1px dashed var(--line);padding:8px 0;min-width:0}.player>span{min-width:0;overflow-wrap:anywhere}.player small{color:var(--muted)!important}.player.host small{color:var(--red)!important}.player-remove-btn{margin-left:auto;color:var(--red);border:1px solid var(--red);min-height:34px;min-width:34px;padding:0;font-size:22px}.room-status-row{margin-top:12px;flex-wrap:wrap}.room-status{font-size:15px;overflow-wrap:anywhere;color:var(--muted)}.category-options{display:flex;flex-wrap:wrap;gap:7px}.cat-chip,.letter-chip{padding:6px 10px;font-size:17px;min-height:36px;border:1.5px solid var(--line);color:var(--muted);background:#fff}.cat-chip{border-radius:18px}.cat-chip.active,.letter-chip.active{border-color:var(--ink);color:#fff;background:var(--ink)}.cat-chip.active:not(:disabled):hover,.letter-chip.active:not(:disabled):hover{background:#304784}.cat-chip:disabled,.letter-chip:disabled{opacity:1}.subtle-action{margin:10px 0}.selection-heading{border-top:1px dashed var(--line);padding-top:12px;flex-wrap:wrap}.selection-heading strong{font-size:16px;color:var(--red)}.letter-options{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px;margin:9px 0}.letter-chip{padding:5px 0;font-size:20px}.selection-actions{display:flex;gap:7px;flex-wrap:wrap}.room-setting-pill{border:1px solid #aebbd4;border-radius:6px;padding:7px;text-align:center;background:#f5f7fc;min-width:0}.room-setting-pill b{display:block;font-size:24px}.room-setting-pill span{font-size:15px;color:var(--muted)}.room-pill-select{font-size:18px;border:none;padding:4px;min-height:36px;background:transparent}.secondary-room-btn{width:100%;margin-top:10px}.room-start strong{font-size:24px;display:block}.room-start-btn{max-width:280px}
-.game-shell{width:min(100%,820px);margin:auto}.game-header{padding:10px 14px;display:flex;justify-content:space-between;align-items:center;gap:10px}.game-brand{font-size:25px;color:var(--ink);white-space:nowrap}.game-header>div:last-child{flex-wrap:wrap;justify-content:flex-end}.roundnum{font-size:19px;color:var(--red);white-space:nowrap}.game-intro{text-align:center}.game-intro>span{display:none}.game-intro h1{font-size:27px}.wheel-wrap{position:relative;display:grid;place-items:center;width:146px;height:146px;margin:0 auto}.wheel{display:grid;place-items:center;width:136px;height:136px;border:3px solid var(--red);border-radius:50%;background:repeating-conic-gradient(from 0deg,#fff 0deg 30deg,#f9e9e4 30deg 60deg);box-shadow:3px 3px 0 #b3261e45}.wheel-center{display:grid;place-items:center;border-radius:50%;background:var(--paper);border:2px solid var(--red);width:98px;height:98px;font-size:70px;color:var(--red);line-height:1}.wheel.spinning{will-change:transform}.wheel-pointer{position:absolute;top:-4px;left:50%;margin-left:-7px;border-left:7px solid transparent;border-right:7px solid transparent;border-top:13px solid var(--red);z-index:1}.wheel-burst{display:none}.wheel-label{text-align:center;font-size:17px;color:var(--muted);margin-top:-12px}.timer-hud{padding:12px 16px}.timer-row>span{font-size:15px;color:var(--muted)}.timer-row strong{font-size:27px;line-height:1;color:var(--ink)}.timer-track{height:8px;margin-top:9px;background:#e2e8f3;border-radius:6px;overflow:hidden}.timer-fill{height:100%;width:100%;background:var(--ink);border-radius:6px;transition:width .2s linear}.timer-hud.danger,.timer-hud.critical,.timer-hud.rush-active{border-color:var(--red);box-shadow:4px 4px 0 var(--red)}.timer-hud.danger strong,.timer-hud.critical strong,.timer-hud.rush-active strong{color:var(--red)}.timer-hud.danger .timer-fill,.timer-hud.critical .timer-fill,.timer-hud.rush-active .timer-fill{background:var(--red)}.status{text-align:center;font-size:17px;color:var(--muted);overflow-wrap:anywhere}.rush-banner,.game-net-banner{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px;background:#fff1ed;color:var(--red);border:2px solid var(--red);border-radius:6px;padding:10px;text-align:center}.rush-kicker{font-weight:bold}.rush-sub{font-size:16px}.live-progress{display:flex;justify-content:center;flex-wrap:wrap;gap:6px}.progress-pill{display:flex;align-items:center;gap:5px;background:white;border:1px dashed var(--line);padding:3px 8px;border-radius:6px;min-width:0;max-width:100%}.progress-pill .avatar-svg{width:24px;height:24px}.progress-name{overflow-wrap:anywhere}.progress-badge{font-style:normal;font-size:13px;color:var(--muted)}.progress-pill.is-done{border-color:var(--good);background:#e8f5ee}.progress-pill.is-done .progress-badge{color:var(--good)}.answers{min-width:0}.round-mode{background:#fff;border:2px solid var(--ink);border-radius:6px;box-shadow:4px 4px 0 var(--ink);padding:12px 18px;display:grid;gap:4px}.answer{display:grid;grid-template-columns:minmax(100px,1fr) minmax(0,2.7fr);align-items:center;gap:12px;padding:8px 0;min-width:0}.answer label{font-size:21px;overflow-wrap:anywhere}.answer input{font-size:21px;background:transparent;border:0;border-bottom:2px solid var(--ink);border-radius:0;padding:6px;min-height:43px;outline-offset:2px}.answer.answer-filled label{color:var(--good)}.answer.answer-filled input{border-bottom-color:var(--good)}.scorebar{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}.score{text-align:center;padding:8px;min-width:0}.score span{display:block;color:var(--muted);font-size:15px}.score b{font-size:29px;line-height:1;display:block;margin-top:3px}.game-submit-btn:disabled{opacity:1;background:#e5e9f4;color:var(--muted);border-color:var(--line);box-shadow:none}.game-submit-btn.votes-complete,.game-submit-btn.submitted{background:#e4f1e8;color:var(--good);border-color:var(--good)}.voting-phase :is(.game-intro,#wheelArea,#wheelLabel,#timerHud,#rushBanner),.results-phase :is(.game-intro,#wheelArea,#wheelLabel,#timerHud,#rushBanner){display:none!important}
+.game-shell{width:min(100%,var(--game-max));margin:auto}.game-header{padding:10px 14px;display:flex;justify-content:space-between;align-items:center;gap:10px}.game-brand{font-size:25px;color:var(--ink);white-space:nowrap}.game-header>div:last-child{flex-wrap:wrap;justify-content:flex-end}.roundnum{font-size:19px;color:var(--red);white-space:nowrap}.game-intro{text-align:center}.game-intro>span{display:none}.game-intro h1{font-size:27px}.wheel-wrap{position:relative;display:grid;place-items:center;width:146px;height:146px;margin:0 auto}.wheel{display:grid;place-items:center;width:136px;height:136px;border:3px solid var(--red);border-radius:50%;background:repeating-conic-gradient(from 0deg,#fff 0deg 30deg,#f9e9e4 30deg 60deg);box-shadow:3px 3px 0 #b3261e45}.wheel-center{display:grid;place-items:center;border-radius:50%;background:var(--paper);border:2px solid var(--red);width:98px;height:98px;font-size:70px;color:var(--red);line-height:1}.wheel.spinning{will-change:transform}.wheel-pointer{position:absolute;top:-4px;left:50%;margin-left:-7px;border-left:7px solid transparent;border-right:7px solid transparent;border-top:13px solid var(--red);z-index:1}.wheel-burst{display:none}.wheel-label{text-align:center;font-size:17px;color:var(--muted);margin-top:-12px}.timer-hud{padding:12px 16px}.timer-row>span{font-size:15px;color:var(--muted)}.timer-row strong{font-size:27px;line-height:1;color:var(--ink)}.timer-track{height:8px;margin-top:9px;background:#e2e8f3;border-radius:6px;overflow:hidden}.timer-fill{height:100%;width:100%;background:var(--ink);border-radius:6px;transition:width .2s linear}.timer-hud.danger,.timer-hud.critical,.timer-hud.rush-active{border-color:var(--red);box-shadow:4px 4px 0 var(--red)}.timer-hud.danger strong,.timer-hud.critical strong,.timer-hud.rush-active strong{color:var(--red)}.timer-hud.danger .timer-fill,.timer-hud.critical .timer-fill,.timer-hud.rush-active .timer-fill{background:var(--red)}.status{text-align:center;font-size:17px;color:var(--muted);overflow-wrap:anywhere}.rush-banner,.game-net-banner{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px;background:#fff1ed;color:var(--red);border:2px solid var(--red);border-radius:6px;padding:10px;text-align:center}.rush-kicker{font-weight:bold}.rush-sub{font-size:16px}.live-progress{display:flex;justify-content:center;flex-wrap:wrap;gap:6px}.progress-pill{display:flex;align-items:center;gap:5px;background:white;border:1px dashed var(--line);padding:3px 8px;border-radius:6px;min-width:0;max-width:100%}.progress-pill .avatar-svg{width:24px;height:24px}.progress-name{overflow-wrap:anywhere}.progress-badge{font-style:normal;font-size:13px;color:var(--muted)}.progress-pill.is-done{border-color:var(--good);background:#e8f5ee}.progress-pill.is-done .progress-badge{color:var(--good)}.answers{min-width:0}.round-mode{background:#fff;border:2px solid var(--ink);border-radius:6px;box-shadow:4px 4px 0 var(--ink);padding:12px 18px;display:grid;gap:4px}.answer{display:grid;grid-template-columns:minmax(100px,1fr) minmax(0,2.7fr);align-items:center;gap:12px;padding:8px 0;min-width:0}.answer label{font-size:21px;overflow-wrap:anywhere}.answer input{font-size:21px;background:transparent;border:0;border-bottom:2px solid var(--ink);border-radius:0;padding:6px;min-height:43px;outline-offset:2px}.answer.answer-filled label{color:var(--good)}.answer.answer-filled input{border-bottom-color:var(--good)}.scorebar{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}.score{text-align:center;padding:8px;min-width:0}.score span{display:block;color:var(--muted);font-size:15px}.score b{font-size:29px;line-height:1;display:block;margin-top:3px}.game-submit-btn:disabled{opacity:1;background:#e5e9f4;color:var(--muted);border-color:var(--line);box-shadow:none}.game-submit-btn.votes-complete,.game-submit-btn.submitted{background:#e4f1e8;color:var(--good);border-color:var(--good)}.voting-phase :is(.game-intro,#wheelArea,#wheelLabel,#timerHud,#rushBanner),.results-phase :is(.game-intro,#wheelArea,#wheelLabel,#timerHud,#rushBanner){display:none!important}
 .vote-shell,.vote-grid,.result-panel{display:grid;gap:14px;min-width:0}.vote-header,.result-hero{text-align:center;padding:20px}.vote-letter-badge{display:inline-flex;align-items:center;gap:6px;font-size:16px;color:var(--red);border:1.5px solid var(--red);padding:4px 10px;border-radius:6px}.vote-letter-badge span{font-size:28px;font-weight:bold}.vote-title{font-size:32px;margin:8px 0 5px}.vote-help,.vote-discussion-note{color:var(--muted);font-size:17px}.vote-category{padding:16px;min-width:0}.vote-category-title{font-size:23px;color:var(--ink);border-bottom:2px solid var(--ink);padding-bottom:7px}.vote-player{display:grid;grid-template-columns:40px minmax(0,1fr) auto;align-items:center;gap:6px 10px;padding:12px 0;border-bottom:1px dashed var(--line);min-width:0}.vote-player:last-child{border-bottom:0;padding-bottom:0}.vote-player .avatar{grid-column:1;grid-row:1;width:40px;height:40px;display:grid;place-items:center}.vote-info{grid-column:2;grid-row:1;min-width:0}.vote-name-row{justify-content:flex-start;flex-wrap:wrap;gap:4px}.vote-name,.vote-note{font-size:15px;color:var(--muted);overflow-wrap:anywhere}.vote-name{font-weight:bold}.vote-value{font-size:23px;line-height:1.1;overflow-wrap:anywhere}.own-answer-label{font-size:12px;padding:1px 5px;background:#eef1fb;border:1px solid #9daccc;border-radius:4px}.vote-voters{display:flex;flex-wrap:wrap;gap:4px;margin:5px 0 0}.player-vote{width:16px;height:16px;border:1px solid var(--line);border-radius:3px;display:inline-flex;background:#ecf0f8;align-items:center;justify-content:center}.player-vote.pending{background:#e4e8ef}.player-vote.yes{background:#2d8755;border-color:#196d49}.player-vote.no{background:#b3261e;border-color:#8f1913}.vote-actions{grid-column:3;grid-row:1;display:flex;gap:6px;align-items:center}.vote-circle{display:grid;place-items:center;width:44px;height:44px;min-width:44px;min-height:44px;padding:0;border-radius:6px;font-size:23px}.vote-circle.yes{color:var(--good);border-color:var(--good)}.vote-circle.no{color:var(--red);border-color:var(--red)}.vote-circle.yes.selected{background:var(--good);color:white}.vote-circle.no.selected{background:var(--red);color:white}.vote-circle.yes.selected:hover{background:#24845a}.vote-circle.no.selected:hover{background:#94221a}.empty-answer{grid-template-columns:1fr;opacity:.72}.empty-answer .vote-info{grid-column:1}.ai-info{grid-column:2/-1;grid-row:2;min-width:0;overflow-wrap:anywhere}.ai-info-btn{font-size:15px;padding:5px 10px;min-height:32px;border:1px solid var(--line)}.ai-info-panel{display:none;padding:10px;margin-top:7px;background:#f0f3fa;border:1px solid #bac8e3;border-radius:6px;font-size:16px}.ai-info.open .ai-info-panel{display:block}.ai-info-head,.ai-verdict{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}.ai-info-head,.ai-fact-head{font-weight:bold;margin-bottom:4px}.ai-info-tag{font-size:12px;color:var(--muted)}.ai-verdict{border:1px solid var(--line);padding:7px;margin:6px 0;border-radius:4px}.ai-verdict.fit{background:#e5f2e9;color:var(--good)}.ai-verdict.not-fit{background:#fff0ed;color:var(--red)}.ai-verdict.maybe{background:#fff4d7;color:#76510a}.ai-reason{margin-bottom:8px}.vote-summary{background:#fff;border:2px solid var(--ink);border-radius:6px;padding:11px 15px;box-shadow:3px 3px 0 var(--ink)}
 .result-hero{padding:24px}.result-score-row{display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap}.big-score{font-size:clamp(60px,12vw,94px);line-height:1.04;color:var(--red);font-weight:400;overflow-wrap:anywhere}.score-pill{padding:4px 9px;border:1px solid var(--ink);border-radius:5px;font-size:14px}.result-sub{font-size:22px;color:var(--ink);overflow-wrap:anywhere}.score-rules{display:flex;justify-content:center;flex-wrap:wrap;gap:8px 16px;margin-top:10px;color:var(--muted);font-size:15px}.round-details{padding:17px;min-width:0}.detail-title{font-size:27px}.detail-total{color:var(--muted);white-space:nowrap;font-size:15px}.answer-results-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:12px}.answer-result{border:1.5px solid var(--line);border-radius:6px;padding:11px;min-width:0}.answer-result.correct{border-color:var(--good)}.answer-result.wrong{border-color:var(--red)}.answer-cat{font-size:18px;color:var(--muted);overflow-wrap:anywhere}.answer-points{font-size:25px;white-space:nowrap}.answer-points.correct,.answer-decision.correct{color:var(--good)}.answer-points.wrong,.answer-decision.wrong{color:var(--red)}.answer-text{font-size:25px;overflow-wrap:anywhere}.answer-meta{display:flex;flex-wrap:wrap;gap:4px 7px;font-size:14px;color:var(--muted)}.yes-stat{color:var(--good)}.no-stat{color:var(--red)}.answer-decision{display:flex;flex-wrap:wrap;gap:4px 8px;border-top:1px dashed var(--line);padding-top:5px;margin-top:8px;font-size:15px}.answer-decision span{color:var(--muted)}.leaderboard{padding:10px 16px}.leader-row{display:grid;grid-template-columns:32px 38px minmax(0,1fr) auto;align-items:center;gap:8px;padding:9px 4px;border-bottom:1px dashed var(--line)}.leader-row:last-child{border:0}.leader-row.is-winner{background:#fff3df;border:1px solid var(--red);border-radius:6px;padding:9px 6px}.rank{font-size:22px;text-align:center;color:var(--muted)}.leader-row.is-winner .rank,.leader-row.is-winner .leader-gain{color:var(--red)}.leader-avatar{width:36px;height:36px}.leader-name{font-size:20px;overflow-wrap:anywhere;min-width:0}.leader-gain{font-size:24px;color:var(--ink);white-space:nowrap}.end-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px}.guest-nudge,.waiting-card{padding:12px;text-align:center;color:var(--muted);border:1px dashed var(--line);border-radius:6px;background:white}
 .menu-overlay,.round-transition{display:none;position:fixed;inset:0;background:#1c2f6b77;z-index:100;place-items:center;padding:16px}.menu-overlay.show,.round-transition.show{display:grid}.menu-box,.round-transition-card{width:min(100%,440px);padding:22px;text-align:center;display:grid;gap:12px}.menu-box p{color:var(--muted);font-size:17px}.round-transition-kicker{font-size:15px;color:var(--muted)}.round-transition-title{font-size:50px;color:var(--red)}.round-transition-sub{font-size:20px}.round-transition-progress{display:flex;gap:6px;justify-content:center}.round-transition-progress span{width:10px;height:10px;border-radius:50%;background:var(--rule);animation:pulse .8s infinite alternate}.round-transition-progress span:nth-child(2){animation-delay:.15s}.round-transition-progress span:nth-child(3){animation-delay:.3s}@keyframes pulse{to{background:var(--ink)}}.toast{position:fixed;top:16px;left:50%;transform:translate(-50%,-120%);opacity:0;pointer-events:none;max-width:calc(100% - 24px);width:max-content;padding:10px 16px;background:var(--ink);color:#fff;border:2px solid var(--ink);border-radius:6px;z-index:120;transition:.2s;overflow-wrap:anywhere}.toast.show{transform:translate(-50%,0);opacity:1}.reaction-bar{position:relative;display:flex;justify-content:center;gap:6px;min-width:0;margin-top:8px}.reaction-emojis{display:flex;flex-wrap:wrap;justify-content:center;gap:4px}.react-btn{padding:4px 6px;min-width:36px;min-height:36px;font-size:20px;background:#fff;border:1px solid var(--line)}.quick-chat-menu{position:absolute;bottom:calc(100% + 7px);right:0;z-index:15;background:#fff;border:2px solid var(--ink);box-shadow:3px 3px 0 var(--ink);border-radius:6px;padding:8px;width:min(100%,260px);display:grid;gap:5px}.quick-chat-title{font-size:16px;color:var(--muted)}.quick-chat-item{text-align:left;font-size:16px;min-height:35px;padding:6px}.reaction-container{position:fixed;inset:0;z-index:80;pointer-events:none;overflow:hidden}.floating-reaction{position:absolute;bottom:10%;display:flex;gap:8px;align-items:center;padding:7px 14px;border:1.5px solid var(--ink);background:white;border-radius:6px;box-shadow:2px 2px 0 var(--ink);animation:float-reaction 3.2s ease-out forwards}.reaction-emoji{font-size:30px}.reaction-meta{display:grid;font-size:14px}.reaction-text{font-size:17px}@keyframes float-reaction{0%{opacity:0;transform:translate(-50%,20px) rotate(var(--rot))}12%{opacity:1}80%{opacity:1}100%{opacity:0;transform:translate(-50%,-60vh) rotate(var(--rot))}}
+@media(min-width:1440px){:root{--wrap-max:1220px;--game-max:960px}}
+@media(min-width:1920px){:root{--wrap-max:1400px;--game-max:1080px}}
 @media(max-width:700px){body{padding:20px 14px 28px;background-image:repeating-linear-gradient(transparent 0 31px,var(--rule) 31px 32px)}.wrap{max-width:500px}.grid,.room-shell{grid-template-columns:minmax(0,1fr)}.room-shell :is(.roster,.setup,#categoryPanel){grid-column:auto;grid-row:auto}.room-header,.room-start{flex-direction:column;align-items:stretch;gap:12px;text-align:center;padding:16px}.room-start-btn{max-width:none}.room-header h1{font-size:42px}.room-code-box>strong{font-size:36px}.room-surface,.card{padding:15px}.game-shell,.room-shell{gap:12px}.game-header{padding:8px;gap:5px}.game-brand{font-size:20px}.game-header .room-icon-btn{font-size:15px;padding:5px 7px;min-height:34px}.roundnum{font-size:16px}.game-intro h1{font-size:22px}.wheel-wrap{width:120px;height:120px}.wheel{width:114px;height:114px}.wheel-center{width:82px;height:82px;font-size:58px}.round-mode{padding:10px 12px}.answer{grid-template-columns:minmax(80px,1fr) minmax(0,2fr);gap:8px;padding:5px 0}.answer label,.answer input{font-size:19px}.answer-results-grid{grid-template-columns:1fr}.vote-category{padding:12px}.vote-player{grid-template-columns:34px minmax(0,1fr) auto;gap:6px}.vote-player .avatar{width:32px;height:32px}.vote-player .avatar-svg{width:32px;height:32px}.vote-circle{width:44px;min-width:44px;height:44px;min-height:44px}.vote-actions{gap:3px}.vote-value{font-size:21px}.ai-info{grid-column:1/-1}.score{padding:7px 3px}.score span{font-size:14px}.score b{font-size:24px}.result-hero,.vote-header{padding:16px}.quick-info{gap:6px;padding:10px}.quick-item span{font-size:13px}.end-actions{grid-template-columns:1fr}.leader-row{gap:5px}.avatar-grid{gap:4px}}
 @media(max-width:340px){.game-brand{font-size:18px}.vote-player{grid-template-columns:minmax(0,1fr) auto}.vote-player .avatar{display:none}.vote-info{grid-column:1}.vote-actions{grid-column:2}.answer{grid-template-columns:minmax(65px,1fr) minmax(0,1.7fr)}.avatar-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important;scroll-behavior:auto!important}}
@@ -56,7 +58,7 @@ button,input,select,textarea{font:inherit;color:inherit;min-width:0}button{curso
 .room-setting-pill span{order:-1;font-size:14px;color:var(--muted);text-transform:uppercase}
 .room-setting-pill :is(b,.room-pill-select){display:block;border:1.5px solid var(--line);border-radius:6px;background:white;padding:9px 12px;min-height:44px;font-size:18px;font-weight:400;width:100%}
 #room.is-host .room-shell{padding-bottom:calc(var(--room-footer-height,120px) + 16px)}
-#room.is-host .room-start{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:min(calc(100% - 28px),1040px);z-index:30;border-radius:6px 6px 0 0;box-shadow:0 -2px 0 #1c2f6b22;padding:12px 16px calc(12px + env(safe-area-inset-bottom,0px));padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+#room.is-host .room-start{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:min(calc(100% - 28px),var(--wrap-max));z-index:30;border-radius:6px 6px 0 0;box-shadow:0 -2px 0 #1c2f6b22;padding:12px 16px calc(12px + env(safe-area-inset-bottom,0px));padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
 #room.is-host .room-start-btn{flex:none}
 .subtle-action svg{width:16px;height:16px;margin-left:4px;vertical-align:-2px}
 @media(max-width:700px){
@@ -74,7 +76,7 @@ button,input,select,textarea{font:inherit;color:inherit;min-width:0}button{curso
  border:0;border-top:1px solid var(--line);border-radius:0;box-shadow:none;background:var(--paper)
 }
 #game.results-phase:not(.final-phase) .result-actions{
- position:fixed;bottom:0;left:0;right:0;margin-inline:auto;transform:none;width:min(calc(100% - 28px),820px);z-index:30;
+ position:fixed;bottom:0;left:0;right:0;margin-inline:auto;transform:none;width:min(calc(100% - 28px),var(--game-max));z-index:30;
  padding:12px max(16px,env(safe-area-inset-right,0px)) calc(12px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))
 }
 #game.results-phase:not(.final-phase) .result-panel{padding-bottom:calc(var(--result-footer-height,120px) + 16px)}
@@ -144,7 +146,7 @@ button,input,select,textarea{font:inherit;color:inherit;min-width:0}button{curso
    listeyle birlikte hareket edebildiği için aynı düğme alt dock'a taşınır. */
 #voteDock:empty{display:none}
 #game.voting-phase #voteDock:not(:empty){
- position:fixed;bottom:0;left:0;right:0;margin-inline:auto;width:min(calc(100% - 28px),820px);z-index:30;
+ position:fixed;bottom:0;left:0;right:0;margin-inline:auto;width:min(calc(100% - 28px),var(--game-max));z-index:30;
  background:var(--paper);border-top:1px solid var(--line);
  padding:10px max(14px,env(safe-area-inset-right,0px)) calc(10px + env(safe-area-inset-bottom,0px)) max(14px,env(safe-area-inset-left,0px));
 }
@@ -218,14 +220,14 @@ button,input,select,textarea{font:inherit;color:inherit;min-width:0}button{curso
 <section id="room" class="screen-room hidden"><div class="room-shell">
 <header class="room-header"><div><span class="room-eyebrow">İSİM ŞEHİR  /  LOBİ</span><h1>Oda <span>Hazır</span></h1><p>Oda kodunu paylaş, arkadaşlarını davet et.</p></div><div class="room-code-box"><span>ODA KODU</span><strong id="roomCode"></strong><div style="display:flex;gap:6px;"><button class="room-icon-btn" onclick="copyRoom(false)" title="Kodu Kopyala">Kopyala</button><button class="room-icon-btn" onclick="copyRoom(true)" title="Bağlantıyı Kopyala">Davet linki</button><button class="room-icon-btn" onclick="openGameMenu()">Menü</button><button type="button" class="room-icon-btn mute-btn" data-sound-toggle aria-label="Sesi Kapat"><svg class="sound-ink" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#1C2F6B" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3zM15 9q3 3 0 6M18 6q6 6 0 12"/></svg></button></div></div></header>
 <section class="room-surface roster"><div class="surface-heading"><div><span>OYUNCULAR</span><h2>Kimler burada?</h2></div><b id="playerCount">1 kişi</b></div><div id="players" class="players"></div><div class="room-status-row"><div id="netStatus" class="room-status">🌐 Oda bağlantısı hazırlanıyor...</div><button id="reconnectBtn" type="button" class="reconnect-btn hidden" onclick="forceReconnect()">🔄 Yeniden Bağlan</button></div></section>
-<section id="categoryPanel" class="room-surface"><div class="surface-heading"><div><span>TUR İÇERİĞİ</span><h2>Kategoriler</h2></div><em style="display:inline-flex;align-items:center;gap:6px"><svg width="16" height="12" viewBox="0 0 24 16" aria-hidden="true" style="border-radius:2px;display:inline-block"><rect width="24" height="16" fill="#E30A17"/><circle cx="10.2" cy="8" r="4" fill="#fff"/><circle cx="11.4" cy="8" r="3.2" fill="#E30A17"/><polygon points="15.2,8 13.7,8.5 14.3,7.1 13.3,6 14.7,6.1 15.2,4.8 15.7,6.1 17.1,6 16.1,7.1 16.7,8.5" fill="#fff"/></svg>Türkçe</em></div><div id="categoryOptions" class="category-options"></div><button class="subtle-action" onclick="shuffleCats()">Karıştır <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M7 17 17 7M7 7h10v10"/></svg></button><div class="selection-heading"><span style="display:inline-flex;align-items:center;gap:6px"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7V4h16v3M9 20h6M12 4v16"/></svg>HARF HAVUZU</span><strong id="letterSelectionCount">28 / 28 seçili</strong></div><div id="letterOptions" class="letter-options"></div><div class="selection-actions"><button onclick="selectAllLetters()">Tümünü Seç</button><button onclick="selectCommonLetters()">Yaygın Harfler</button></div></section>
+<section id="categoryPanel" class="room-surface"><div class="surface-heading"><div><span>TUR İÇERİĞİ</span><h2>Kategoriler</h2></div><em style="display:inline-flex;align-items:center;gap:6px"><svg width="16" height="12" viewBox="0 0 24 16" aria-hidden="true" style="border-radius:2px;display:inline-block"><rect width="24" height="16" fill="#E30A17"/><circle cx="10.2" cy="8" r="4" fill="#fff"/><circle cx="11.4" cy="8" r="3.2" fill="#E30A17"/><polygon points="15.2,8 13.7,8.5 14.3,7.1 13.3,6 14.7,6.1 15.2,4.8 15.7,6.1 17.1,6 16.1,7.1 16.7,8.5" fill="#fff"/></svg>Türkçe</em></div><div id="categoryOptions" class="category-options"></div><button class="subtle-action" onclick="shuffleCats()">Karıştır <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M7 17 17 7M7 7h10v10"/></svg></button><div class="selection-heading"><span style="display:inline-flex;align-items:center;gap:6px"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7V4h16v3M9 20h6M12 4v16"/></svg>HARF HAVUZU</span><strong id="letterSelectionCount">28/28 seçili · Ğ hariç</strong></div><div id="letterOptions" class="letter-options"></div><div class="selection-actions"><button onclick="selectAllLetters()">Tümünü Seç</button><button onclick="selectCommonLetters()">Yaygın Harfler</button></div></section>
 <section class="room-surface setup"><div class="surface-heading"><div><span>ODA KURALLARI</span><h2>Maç ayarları</h2></div></div><div id="roomSettingsSummary" class="room-settings-summary"></div><button id="botBtn" class="secondary-room-btn" onclick="addBot()">＋ Bot ekle</button></section>
 <footer class="room-start"><div><strong id="roomStartTitle">Hazır mısınız?</strong><span id="roomStartDesc">Herkes katıldığında oyunu başlat.</span></div><button id="startBtn" class="room-start-btn" onclick="startGame()">Oyunu Başlat →</button></footer>
 </div></section>
 <section id="game" class="screen-game hidden"><div id="roundDock"></div><div class="game-shell"><header class="game-header"><div class="game-brand"><span></span> İsim Şehir</div><div style="display:flex;align-items:center;gap:8px;"><button id="muteBtn" class="room-icon-btn mute-btn" type="button" data-sound-toggle aria-label="Sesi Aç/Kapat" title="Ses Aç/Kapat"><svg class="sound-ink" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#1C2F6B" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3zM15 9q3 3 0 6M18 6q6 6 0 12"/></svg></button><span id="roundNo" class="roundnum">1. Tur</span><button class="room-icon-btn" onclick="openGameMenu()">Menü</button></div></header><div id="roundTransition" class="round-transition" role="status" aria-live="polite" aria-hidden="true"><div class="round-transition-card"><div class="round-transition-kicker">YENİ TUR HAZIRLANIYOR</div><div id="roundTransitionTitle" class="round-transition-title">3. TUR</div><div id="roundTransitionSub" class="round-transition-sub">Harf hazırlanıyor...</div><div class="round-transition-progress"><span></span><span></span><span></span></div></div></div><div id="gameNetBanner" class="game-net-banner hidden"><span id="gameNetText">🟠 Bağlantı kesildi — yeniden bağlanılıyor...</span><button type="button" class="reconnect-btn" onclick="forceReconnect()">🔄 Yeniden Bağlan</button></div><div id="wheelArea" class="wheel-wrap"><div class="wheel-pointer"></div><div id="wheel" class="wheel"><div id="letter" class="wheel-center">?</div></div><div id="wheelBurst" class="wheel-burst">HARF HAZIR</div></div><div id="wheelLabel" class="wheel-label">Harf seçiliyor...</div><div id="rushBanner" class="rush-banner hidden"><span class="rush-icon">🛑</span><span class="rush-kicker">İSİM ŞEHİR DURDU!</span><span id="rushText" class="rush-sub">Rakip bitirdi, son 15 saniye!</span></div>
 <div class="timer-hud" id="timerHud"><div class="timer-row"><span>KALAN SÜRE</span><strong id="compactLetter"></strong><span id="compactDot" aria-hidden="true">·</span><strong id="timer">120 sn</strong></div><div class="timer-track"><div id="timerFill" class="timer-fill"></div></div><div id="roundPlayerAvatars" class="hidden" role="group" aria-label="Diğer oyuncuların cevap durumu" aria-live="polite"></div></div><div id="livePlayerProgress" class="live-progress hidden" aria-live="polite"></div><div id="status" class="status">Cevaplarını seçilen harfle doldur.</div><div id="answers" class="answers"></div><button id="finishBtn" class="game-submit-btn" onclick="finishRound()">Cevapları Gönder →</button><div class="scorebar"><div class="score"><span>Toplam Puan</span><b id="myScore">0</b></div><div class="score"><span id="leaderLabel">Lider</span><span id="leaderName">—</span><b id="enemyScore">0</b></div><div class="score"><span>Bu Tur</span><b id="roundScore">0</b></div></div></div><footer id="voteDock" aria-label="Oylama işlemleri"></footer><div id="resultDock"></div></section>
 </main>
-<div id="gameMenu" class="menu-overlay" onclick="if(event.target===this)closeGameMenu()"><div class="menu-box"><h2>Oyun Menüsü</h2><p>Oyundan çıkabilir, ana menüye dönebilir veya oyuna devam edebilirsin.</p><button class="btn cancel-btn" onclick="closeGameMenu()">Oyuna Devam Et</button><button class="btn secondary" onclick="returnToMainMenu()">Ana Menüye Dön</button><button class="btn danger-btn" onclick="leaveGame()">Odadan Çık</button></div></div><div id="toast" class="toast"></div>
+<div id="gameMenu" class="menu-overlay" onclick="if(event.target===this)closeGameMenu()"><div class="menu-box"><h2>Oyun Menüsü</h2><p>Oyundan çıkabilir, ana menüye dönebilir veya oyuna devam edebilirsin.</p><button class="btn cancel-btn" onclick="closeGameMenu()">Oyuna Devam Et</button><button class="btn secondary" onclick="returnToMainMenu()">Ana Menüye Dön</button><button class="btn danger-btn" onclick="leaveGame()">Odadan Çık</button></div></div><div id="toast" class="toast" role="status" aria-live="polite"></div>
 <div id="reactionContainer" class="reaction-container" aria-hidden="true"></div>
 <div id="reactionBar" class="reaction-bar hidden">
   <div class="reaction-emojis">
@@ -402,6 +404,7 @@ function resetLocalGameState(){
  clearTimeout(hostRestoreRetryTimer);hostRestoreRetryTimer=null;
  Object.values(disconnectGraceTimers).forEach(clearTimeout);
  cancelRoundTransition();clearResultDock();if(cancelPhaseScrollReset)cancelPhaseScrollReset();
+ clearToast();clearRushUi();clearFloatingReactions();
  stopWheelSpin();
  cancelAttempt();
  clearAnswerDraft();
@@ -456,7 +459,42 @@ function exitToHome(messageType,search='',notice=''){
 }
 function returnToMainMenu(){exitToHome('returnMenu')}
 function leaveGame(){exitToHome('leave')}
-function toast(m,error=false){if(error)playUiSound('hata');const t=$('toast');if(!t)return;t.textContent=m;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),1800)}
+let toastTimer=null,toastGen=0;
+function clearToast(){
+ toastGen++;
+ if(toastTimer){clearTimeout(toastTimer);toastTimer=null;}
+ const t=$('toast');
+ if(t){t.classList.remove('show');t.textContent='';}
+}
+function clearRushUi(){
+ const rush=$('rushBanner');
+ if(rush){rush.classList.add('hidden');rush.classList.remove('show');}
+ const rushTxt=$('rushText');
+ if(rushTxt)rushTxt.textContent='';
+ const hud=$('timerHud');
+ if(hud)hud.classList.remove('rush-active','danger','critical');
+}
+function clearFloatingReactions(){
+ const c=$('reactionContainer');
+ if(c)c.replaceChildren();
+}
+function toast(m,error=false,opts=null){
+ if(error)playUiSound('hata');
+ const t=$('toast');if(!t)return;
+ if(toastTimer){clearTimeout(toastTimer);toastTimer=null;}
+ const gen=++toastGen;
+ const scopeToken=opts&&opts.roundScoped?roundToken:null;
+ const scopeRound=opts&&opts.roundScoped?round:null;
+ t.textContent=m;
+ t.classList.add('show');
+ toastTimer=setTimeout(()=>{
+   if(gen!==toastGen)return;
+   if(scopeToken!==null&&(scopeToken!==roundToken||scopeRound!==round))return;
+   t.classList.remove('show');
+   t.textContent='';
+   toastTimer=null;
+ },1800);
+}
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function makeCode(){return String(Math.floor(100000+Math.random()*900000))}
 function renderCategories(){
@@ -477,7 +515,7 @@ function renderCategories(){
      btn.addEventListener('click',()=>{if(editable)toggleLetter(btn.dataset.letter)});
    });
  }
- if(count)count.textContent=selectedLetters.length+' / '+letters.length+' seçili';
+ if(count)count.textContent=selectedLetters.length+'/'+letters.length+' seçili · Ğ hariç';
 }
 function toggleLetter(letter){
  if(!isHost){toast('Harf havuzunu sadece host değiştirebilir.',true);return}
@@ -517,11 +555,19 @@ function restoreRememberedName(){
 function enter(name,join){
  roomRejected=false;
  try{
+  const cleanName=String(name||'').trim().slice(0,18);
+  if(!cleanName){
+   if(pendingEntry){settleEntry('Önce oyuncu adını yaz.');return}
+   toast('Önce oyuncu adını yaz.',true);
+   ['createRoomBtn','joinRoomBtn'].forEach(id=>{const b=$(id);if(b){b.disabled=false;b.classList.remove('loading');}});
+   $(join?'guestName':'hostName')?.focus();
+   return;
+  }
   if(!join)clearHostSession();
   if(!cats.length){toast('En az 1 kategori seçmelisin.',true);['createRoomBtn','joinRoomBtn'].forEach(id=>{const b=$(id);if(b){b.disabled=false;b.classList.remove('loading');}});return}
   const requestedCode=join?String($('joinCode')?.value||'').trim().replace(/\s/g,''):'';
   if(join&&!/^\d{6}$/.test(requestedCode)){toast('6 haneli oda kodunu gir.',true);['createRoomBtn','joinRoomBtn'].forEach(id=>{const b=$(id);if(b){b.disabled=false;b.classList.remove('loading');}});$('joinCode')?.focus();return}
-  me=(name||'Oyuncu').trim()||'Oyuncu';
+  me=cleanName;
   rememberName(me);rememberAvatar(myAvatar);
   if(join){clearGuestSession();}
   roomId=join?requestedCode:makeCode();
@@ -555,8 +601,15 @@ function enter(name,join){
 function createRoom(){
  const btn=$('createRoomBtn');
  try{
+  const name=String($('hostName')?.value||'').trim();
+  if(!name){
+   if(pendingEntry){settleEntry('Önce oyuncu adını yaz.');return}
+   toast('Önce oyuncu adını yaz.',true);
+   if(btn){btn.disabled=false;btn.classList.remove('loading');}
+   $('hostName')?.focus();
+   return;
+  }
   if(btn){btn.disabled=true;btn.classList.add('loading');}
-  const name=String($('hostName')?.value||'').trim()||'Oyuncu';
   enter(name,false);
  }catch(err){
   console.error('createRoom:',err);
@@ -566,7 +619,13 @@ function createRoom(){
 }
 function joinRoom(){
  try{
-  const name=$('guestName')?.value||'';
+  const name=String($('guestName')?.value||'').trim();
+  if(!name){
+   if(pendingEntry){settleEntry('Önce oyuncu adını yaz.');return}
+   toast('Önce oyuncu adını yaz.',true);
+   $('guestName')?.focus();
+   return;
+  }
   enter(name,true);
  }catch(err){
   console.error('joinRoom:',err);
@@ -973,20 +1032,21 @@ function bindConnection(conn){
     if(isHost)conn.awaitingReplySince=0;
     if(data.type==='reaction'){if(data.sender!==me)showFloatingReaction(data.emoji,data.sender||'Oyuncu',data.text||'');if(isHost)broadcast(data);return;}
     if(data.type==='rushCountdown'){
-      if(data.round && Number(data.round) !== round) return;
+      if(data.round != null && Number(data.round) !== round) return;
       if(!roundState || !['round','waiting-players'].includes(roundState.phase)) return;
       const remaining=Math.max(0,Number(data.remaining)||15);
       const due=Date.now()+remaining*1000;roundDeadline=roundDeadline?Math.min(roundDeadline,due):due;
       const senderName=data.sender||'Bir oyuncu';
-      if(data.sender!==me){
+      const inActiveRound=roundState.phase==='round'&&!$('answers')?.classList.contains('hidden-answers');
+      if(data.sender!==me&&inActiveRound){
         playUiSound('dur');
         showFloatingReaction('🛑',senderName,'DURDU!');
-        toast('🛑 '+senderName+' bitirdi! Son '+Math.min(seconds,15)+' saniye!');
-        const targetSec=Math.min(seconds,Number(data.remaining)||15);
+        const targetSec=Math.min(seconds,remaining);
         if(seconds>targetSec){
           seconds=targetSec;
           const t=$('timer');if(t){t.textContent=seconds+' sn';t.classList.add('danger');if(seconds<=5)t.classList.add('critical');}
         }
+        toast('🛑 '+senderName+' bitirdi! Son '+Math.min(seconds,15)+' saniye!',false,{roundScoped:true});
         const rush=$('rushBanner'),rushTxt=$('rushText');
         if(rush){rush.classList.remove('hidden');rush.classList.add('show');if(rushTxt)rushTxt.textContent=senderName+' bitirdi! Son '+seconds+' saniye!';}
         const hud=$('timerHud');if(hud)hud.classList.add('rush-active');
@@ -1025,9 +1085,9 @@ function bindConnection(conn){
       renderLeaderScore();
       $('roundScore').textContent='0';
       persistGuestSession();
-      
-      toast('🔥 Host rövanşı başlattı! 1. Tur hazırlanıyor...');
+
       resetRoundVisuals();
+      toast('🔥 Host rövanşı başlattı! 1. Tur hazırlanıyor...');
       showRoundTransition(()=>{});
       return;
     }
@@ -1605,7 +1665,7 @@ function bindGameSettingSync(){
 
 function focusWheelOnScreen(){scrollGameTop()}
 function startGame(){
- const rush=$('rushBanner');if(rush){rush.classList.add('hidden');rush.classList.remove('show');}
+ clearToast();clearRushUi();clearFloatingReactions();
  const settings=currentGameSettings();
  usedLetters=[];totalRounds=settings.totalRounds;round=1;gameFinished=false;myScore=0;netScores={[me]:0};bots.forEach(b=>{b.score=0;netScores[b.name]=0});$('myScore').textContent='0';
  setActiveScreen('game');$('startBtn').classList.add('hidden');$('botBtn').classList.add('hidden');
@@ -1622,6 +1682,7 @@ function updateTimerHud(){
 }function selectedDuration(){return Number($('durationSelect')?.value||120)}
 function resumeActiveRound(data){
  cancelRoundTransition();clearResultDock();
+ clearToast();clearRushUi();
  stopWheelSpin();
  setActiveScreen('game');
  $('game').classList.remove('voting-phase','results-phase','final-phase');
@@ -1647,7 +1708,7 @@ function resumeActiveRound(data){
  if(isHost)persistHostSession();
  bindAnswerArena();
  restoreAnswerDraft();
- $('timer').classList.remove('danger');
+ $('timer').classList.remove('danger','critical');
  $('timer').textContent=seconds+' sn';updateTimerHud();
  $('status').textContent='Cevaplarını '+letterNow+' harfiyle doldur.';
  $('finishBtn').style.display='';
@@ -1657,17 +1718,20 @@ function resumeActiveRound(data){
  $('finishBtn').classList.add('finish-pulse');
  $('finishBtn').onclick=finishRound;
  renderLiveProgress();resetGamePhaseScroll();
- timerId=setInterval(()=>{
-   if(token!==roundToken)return;
+ let ownTimer=null;
+ ownTimer=setInterval(()=>{
+   if(token!==roundToken||roundState?.phase!=='round'){if(ownTimer!==null)clearInterval(ownTimer);if(timerId===ownTimer)timerId=null;return;}
    seconds=Math.max(0,Math.ceil((roundDeadline-Date.now())/1000));
    $('timer').textContent=seconds+' sn';
    if(seconds<=10)$('timer').classList.add('danger');if(seconds>0&&seconds<=10)playUiSound('saat');
    updateTimerHud();
    if(seconds<=0)finishRound();
  },1000);
+ timerId=ownTimer;
 }
 function newRound(forcedLetter=null,announce=true){
  cancelRoundTransition();clearResultDock();
+ clearToast();clearRushUi();clearFloatingReactions();
  renderLeaderScore();
  if(!cats.length){toast('Kategori seçilmedi.',true);return}
  clearAnswerDraft();
@@ -1697,7 +1761,7 @@ function newRound(forcedLetter=null,announce=true){
    return '<div class="answer"><label>'+esc(c)+'</label><input maxlength="30" data-cat="'+esc(c)+'" placeholder="'+esc(c)+'..." autocomplete="off" autocorrect="off" autocapitalize="words" spellcheck="false" enterkeyhint="'+(isLast?'send':'next')+'"></div>';
  }).join('');
  updateReactionBar();
- $('answers').classList.add('hidden-answers');$('timer').textContent=selectedDuration()+' sn';$('timer').classList.remove('danger','critical');const rs=$('roundScore');if(rs)rs.textContent='0';const rush=$('rushBanner');if(rush){rush.classList.add('hidden');rush.classList.remove('show');}const hud=$('timerHud');if(hud)hud.classList.remove('rush-active');$('status').textContent='Harf çarkı dönüyor...';
+ $('answers').classList.add('hidden-answers');$('timer').textContent=selectedDuration()+' sn';$('timer').classList.remove('danger','critical');const rs=$('roundScore');if(rs)rs.textContent='0';clearRushUi();$('status').textContent='Harf çarkı dönüyor...';
  // A previous results screen hides this button. Every new round must restore it,
  // including rounds reached after a reconnect on a guest device.
  $('finishBtn').style.display='';$('finishBtn').classList.remove('hidden');$('finishBtn').textContent='Cevapları Gönder';$('finishBtn').disabled=true;$('finishBtn').onclick=finishRound;
@@ -1892,13 +1956,14 @@ function renderLiveProgress(){
  box.classList.remove('hidden');
 }
 function revealRound(token){
- if(token!==roundToken||roundState?.phase!=='round'||!$('answers').classList.contains('hidden-answers'))return;const rushEl=$('rushBanner');if(rushEl){rushEl.classList.add('hidden');rushEl.classList.remove('show');}stopWheelSpin();const w=$('wheel');if(w){w.classList.remove('reveal-pop');void w.offsetWidth;w.classList.add('reveal-pop');}const letEl=$('letter');if(letEl){letEl.classList.remove('reveal-pop');void letEl.offsetWidth;letEl.classList.add('reveal-pop');letEl.textContent=letterNow;}$('wheelLabel').textContent='Seçilen harf';$('answers').classList.remove('hidden-answers');bindAnswerArena();playUiSound('harf');$('status').textContent='Cevaplarını '+letterNow+' harfiyle doldur.';resetGamePhaseScroll();if(!mobileGameScroller())setTimeout(()=>{const fi=$('answers')?.querySelector('input');if(token===roundToken&&roundState?.phase==='round'&&fi&&!$('answers').contains(document.activeElement)){try{fi.focus({preventScroll:true})}catch(e){fi.focus()}}},120);
+ if(token!==roundToken||roundState?.phase!=='round'||!$('answers').classList.contains('hidden-answers'))return;clearRushUi();stopWheelSpin();const w=$('wheel');if(w){w.classList.remove('reveal-pop');void w.offsetWidth;w.classList.add('reveal-pop');}const letEl=$('letter');if(letEl){letEl.classList.remove('reveal-pop');void letEl.offsetWidth;letEl.classList.add('reveal-pop');letEl.textContent=letterNow;}$('wheelLabel').textContent='Seçilen harf';$('answers').classList.remove('hidden-answers');bindAnswerArena();playUiSound('harf');$('status').textContent='Cevaplarını '+letterNow+' harfiyle doldur.';resetGamePhaseScroll();if(!mobileGameScroller())setTimeout(()=>{const fi=$('answers')?.querySelector('input');if(token===roundToken&&roundState?.phase==='round'&&fi&&!$('answers').contains(document.activeElement)){try{fi.focus({preventScroll:true})}catch(e){fi.focus()}}},120);
  const burst=$('wheelBurst');if(burst){burst.textContent='HARF: '+letterNow;burst.classList.remove('show');void burst.offsetWidth;burst.classList.add('show');}
+ clearInterval(timerId);
  seconds=selectedDuration();roundDeadline=Date.now()+seconds*1000;$('timer').textContent=seconds+' sn';$('timer').classList.remove('danger','critical');updateTimerHud();
  // Always make the submission button visible again after wheel/reconnect.
  $('finishBtn').style.display='';$('finishBtn').classList.remove('hidden');$('finishBtn').textContent='Cevapları Gönder';$('finishBtn').disabled=false;$('finishBtn').onclick=finishRound;
  renderLiveProgress();
- timerId=setInterval(()=>{seconds=Math.max(0,Math.ceil((roundDeadline-Date.now())/1000));$('timer').textContent=seconds+' sn';if(seconds<=10)$('timer').classList.add('danger');if(seconds<=3)$('timer').classList.add('critical');if(seconds>0&&seconds<=10)playUiSound('saat');updateTimerHud();if(seconds<=0)finishRound()},1000);
+ let ownTimer=null;ownTimer=setInterval(()=>{if(token!==roundToken||roundState?.phase!=='round'){if(ownTimer!==null)clearInterval(ownTimer);if(timerId===ownTimer)timerId=null;return;}seconds=Math.max(0,Math.ceil((roundDeadline-Date.now())/1000));$('timer').textContent=seconds+' sn';if(seconds<=10)$('timer').classList.add('danger');if(seconds<=3)$('timer').classList.add('critical');if(seconds>0&&seconds<=10)playUiSound('saat');updateTimerHud();if(seconds<=0)finishRound()},1000);timerId=ownTimer;
 }
 function pickForLetter(cat){const bank={İsim:{A:'Ahmet',B:'Burak',M:'Mert',S:'Selin'},Şehir:{A:'Ankara',B:'Bursa',T:'Trabzon',İ:'İzmir'},Hayvan:{A:'At',K:'Kedi',M:'Maymun',T:'Tavşan'},Bitki:{A:'Armut',L:'Lale',N:'Nane',Ç:'Çam'},Eşya:{M:'Masa',K:'Kalem',S:'Saat',T:'Telefon'},Ülke:{A:'Almanya',İ:'İtalya',J:'Japonya',T:'Türkiye'}};return bank[cat]?.[letterNow]||letterNow+' örnek'}
 function answerForCategory(list,cat){
@@ -1973,7 +2038,7 @@ function finishRound(){
    const rushMsg={type:'rushCountdown',remaining:15,sender:me,round};
    if(isHost)broadcast(rushMsg);else sendNet(rushMsg);
    showFloatingReaction('🛑',me,'DURDU!');
-   toast('🛑 Cevaplarını gönderdin! Diğer oyuncular için son 15 saniye başladı!');
+   toast('🛑 Cevaplarını gönderdin! Diğer oyuncular için son 15 saniye başladı!',false,{roundScoped:true});
    const rush=$('rushBanner'),rushTxt=$('rushText');
    if(rush){rush.classList.remove('hidden');rush.classList.add('show');if(rushTxt)rushTxt.textContent='Cevapların kaydedildi! Diğer oyuncular bekleniyor...';}
  }
@@ -2244,13 +2309,13 @@ function voteRow(owner,x,empty=false){
 }
 function showVoting(sync=null){
  cancelRoundTransition();clearResultDock();
+ clearToast();clearRushUi();
  const wasVoting=$('game').classList.contains('voting-phase')&&$('answers').classList.contains('voting-mode');
  if(!wasVoting&&$('game').contains(document.activeElement))document.activeElement.blur();
  clearInterval(timerId);
  setActiveScreen('game');
  if(!roundState)roundState={token:++roundToken,phase:'voting'};
  roundState={...(roundState||{token:++roundToken}),phase:'voting'};
- const rush=$('rushBanner');if(rush){rush.classList.add('hidden');rush.classList.remove('show');}
  const syncedVotes=sync?.votes||{};
  const syncedDone=sync?.votingDone||{};
  votedCount=0;localVotes={};netVotes=Object.assign({},syncedVotes);votingDone=Object.assign({},syncedDone);remoteVotes=Object.assign({},syncedVotes);
@@ -2602,6 +2667,7 @@ function renderRoundRules(){
 }
 function showResults(gains,details=[],scoresOverride=null){playUiSound('puan');
  cancelRoundTransition();clearResultDock();
+ clearToast();clearRushUi();
  if($('game').contains(document.activeElement))document.activeElement.blur();
  clearInterval(timerId);
  setActiveScreen('game');
@@ -2627,6 +2693,7 @@ function resetRoundVisuals(){
  if(cancelPhaseScrollReset)cancelPhaseScrollReset();
  if($('game').contains(document.activeElement))document.activeElement.blur();
  scrollGameTop();cancelRoundTransition();clearResultDock();
+ clearToast();clearRushUi();clearFloatingReactions();
  clearInterval(timerId);stopWheelSpin();
  const gamePhaseEl=$('game');if(gamePhaseEl){gamePhaseEl.classList.remove('final-phase','results-phase','voting-phase','round-phase','compact-round');gamePhaseEl.classList.add('preparing-phase')}
  const progEl=$('livePlayerProgress');if(progEl)progEl.classList.add('hidden');
@@ -2637,7 +2704,7 @@ function resetRoundVisuals(){
  const finish=$('finishBtn');
  if(finish){finish.classList.remove('finish-pulse');finish.disabled=true;finish.style.display='';finish.classList.remove('hidden');}
  const timerHud=$('timerHud');
- if(timerHud)timerHud.classList.remove('danger','critical');
+ if(timerHud)timerHud.classList.remove('danger','critical','rush-active');
  const timer=$('timer');
  if(timer)timer.classList.remove('danger','critical');
 }
@@ -2672,6 +2739,7 @@ function nextRound(ev){
 }
 function showFinalResults(announce=true){
  cancelRoundTransition();clearResultDock();
+ clearToast();clearRushUi();
  if($('game').contains(document.activeElement))document.activeElement.blur();
  clearInterval(timerId);
  setActiveScreen('game');
@@ -2726,9 +2794,9 @@ function startRematch(){
  totalRounds=Number(s.totalRounds)||5;
  broadcast({type:'rematch',round:1,totalRounds,scores:resetScores});
  persistHostSession();
- 
- toast('🔥 Rövanş maçı başladı! 1. Tur hazırlanıyor...');
+
  resetRoundVisuals();
+ toast('🔥 Rövanş maçı başladı! 1. Tur hazırlanıyor...');
  try{window.scrollTo({top:0,behavior:'smooth'})}catch(e){window.scrollTo(0,0)}
  showRoundTransition(()=>{
    newRound(null,true);
@@ -2926,14 +2994,38 @@ function showRoundTransition(done){
 
 <script id="react-lobby-bridge">
 (()=> {
+  function parseAvatarChoice(raw){
+    if(raw===null||raw===undefined)return null;
+    const trimmed=String(raw).trim();
+    if(!trimmed)return null;
+    const n=Number(trimmed);
+    return Number.isInteger(n)&&n>=0&&n<AVATARS.length?n:null;
+  }
+  function resolveBridgeAvatar(paramRaw,savedRaw){
+    const explicit=parseAvatarChoice(paramRaw);
+    if(explicit!==null)return explicit;
+    const saved=parseAvatarChoice(savedRaw);
+    return saved!==null?saved:0;
+  }
   function bootReactLobbyBridge(p=new URLSearchParams(window.location.search)){
     try{
       const mode=p.get('mode');
       if(mode!=='create'&&mode!=='join')return;
       resetLocalGameState();clearHostSession();clearGuestSession();
-      const name=(p.get('name')||'Oyuncu').trim().slice(0,18)||'Oyuncu';
+      const rawParamName=String(p.get('name')||'').trim().slice(0,18);
+      let savedName='';
+      try{savedName=String(localStorage.getItem('isimSehirName')||'').trim().slice(0,18)}catch{}
+      const name=pendingEntry?rawParamName:(rawParamName||savedName);
       const code=(p.get('code')||'').replace(/\s/g,'');
-      const raw=Number(p.get('avatar')), avatar=Number.isFinite(raw)?Math.max(0,Math.min(7,raw)):0;
+      if(!name){
+        if(pendingEntry){settleEntry('Önce oyuncu adını yaz.');return}
+        const targetSearch=mode==='join'&&/^\d{6}$/.test(code)?'?code='+encodeURIComponent(code):'';
+        exitToHome(null,targetSearch,'Devam etmek için oyuncu adını yaz.');
+        return;
+      }
+      let savedAvatarRaw=null;
+      try{savedAvatarRaw=localStorage.getItem('isimSehirAvatar')}catch{}
+      const avatar=resolveBridgeAvatar(p.get('avatar'),savedAvatarRaw);
       const nameEl=$(mode==='create'?'hostName':'guestName');
       if(nameEl)nameEl.value=name;
       const codeEl=$('joinCode');

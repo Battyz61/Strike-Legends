@@ -33,7 +33,7 @@ async function expectPreview(){
    assert.ok(m.doc<=m.width+2&&m.body<=m.width+2&&m.game<=m.shown+2,phase+' overflow '+JSON.stringify(m));
   };
   await Promise.all(pages.map(p=>checkLayout(p,'home')));
-  await host.fill('#notebook-host',specs[0].name);
+  await host.fill('#notebook-player-name',specs[0].name);
   await host.locator('.notebook-settings select').nth(1).selectOption('off');
   await host.locator('.notebook-settings select').nth(2).selectOption('8');
   await host.locator('.notebook-settings select').nth(3).selectOption('3');
@@ -42,7 +42,7 @@ async function expectPreview(){
   const code=(await host.innerText('#roomCode')).trim();
   await Promise.all(guests.map(async(p,i)=>{
    await p.locator('.notebook-tabs button:last-child').click();
-   await p.fill('#notebook-guest',specs[i+1].name);
+   await p.fill('#notebook-player-name',specs[i+1].name);
    await p.fill('#notebook-code',code);
    await p.locator('.join-column .paper-button').click();
    await p.waitForSelector('#room-pages:not([inert]) #room:visible');

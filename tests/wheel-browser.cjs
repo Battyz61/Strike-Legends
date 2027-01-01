@@ -11,7 +11,7 @@ const assert=require('node:assert/strict');
       const errors=[];
       p.on('pageerror',e=>errors.push(e.message));
       await p.goto('https://isim-sehir-preview.batuhantysz.workers.dev/',{waitUntil:'domcontentloaded'});
-      await p.fill('#notebook-host','WheelTest');
+      await p.fill('#notebook-player-name','WheelTest');
       await p.locator('.notebook-settings select').nth(3).selectOption('3');
       await p.click('.paper-button.primary');
       await p.waitForSelector('#room-pages:not([inert])');

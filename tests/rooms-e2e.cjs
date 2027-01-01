@@ -63,24 +63,25 @@ const { chromium } = require("playwright"),
     await t.click('#room [onclick="openGameMenu()"]');
     await t.click("#gameMenu .danger-btn");
     await t.waitForURL(base);
-    await t.waitForSelector("#notebook-host");
+    await t.waitForSelector("#notebook-player-name");
   }
   try {
-    await h.fill("#notebook-host", "HostTest");
+    await h.fill("#notebook-player-name", "HostTest");
     await h.locator(".notebook-settings select").nth(1).selectOption("off");
     await h.locator(".notebook-settings select").nth(3).selectOption("3");
     await g.click(".notebook-tabs button:last-child");
-    await h.click(".paper-button.primary");
+    await h.click(".create-card .paper-button.primary");
     await enter(h);
     const code = await h.innerText("#roomCode");
     assert.equal(await h.evaluate(() => peer.id), code);
     async function join() {
+      await g.fill("#notebook-player-name", "GuestTest");
       await g.fill("#notebook-code", code);
-      await g.fill("#notebook-guest", "GuestTest");
       await g.click(".join-column .paper-button");
       await enter(g);
       await joined();
     }
+    await g.fill("#notebook-player-name", "GuestTest");
     await g.fill("#notebook-code", code === "999999" ? "888888" : "999999");
     await g.click(".join-column .paper-button");
     await g.waitForSelector("[role=alert]");
