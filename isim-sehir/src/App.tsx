@@ -1,5 +1,13 @@
 import { useEffect, useRef, useState } from "react"
 import { ArrowRight, Gamepad2, Users, Copy, Check, X } from "lucide-react"
+import {
+  buildRoomParams,
+  isValidPlayerName,
+  isValidRoomCode,
+  normalizePlayerName,
+  normalizeRoomCode,
+  resolveNameEnterAction,
+} from "../lib/menuValidation"
 
 declare global { interface Window { prepareRoom?: (params: URLSearchParams) => Promise<void>; sayfaCevir?: (eski: HTMLElement, yeni: HTMLElement) => void; SESLER?: { hata: () => void; sync: () => void } } }
 
@@ -13,12 +21,6 @@ const avatars = [
   {"name": "Çay", "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" role=\"img\" aria-label=\"Çay\"><circle cx=\"32\" cy=\"32\" r=\"29\" fill=\"#F8CFA0\" stroke=\"#1C2F6B\" stroke-width=\"3\"/><g fill=\"none\" stroke=\"#1C2F6B\" stroke-width=\"3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path fill=\"#C2472F\" d=\"M22 24h20q-8 10 0 22H22q8-12 0-22z\"/><path d=\"M15 50h34M28 18q-4-4 0-8M37 18q-4-4 0-8\"/></g></svg>"},
   {"name": "Kalem", "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" role=\"img\" aria-label=\"Kalem\"><circle cx=\"32\" cy=\"32\" r=\"29\" fill=\"#F4E27A\" stroke=\"#1C2F6B\" stroke-width=\"3\"/><g fill=\"none\" stroke=\"#1C2F6B\" stroke-width=\"3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path fill=\"#FFFFFF\" d=\"M18 46l3-11 22-22 9 9-22 22z\"/><path d=\"M37 19l9 9M21 35l9 9\"/><circle cx=\"19\" cy=\"45\" r=\"2.6\" fill=\"#1C2F6B\" stroke=\"none\"/></g></svg>"}
 ]
-function roomParams(mode: "create" | "join", name: string, code?: string, avatarIndex = 0, settings?: {duration:string;wheel:string;playerLimit:string;roundLimit:string}) {
-  const params = new URLSearchParams({ mode, name: name.trim() || "Oyuncu", avatar: String(avatarIndex) })
-  if (mode === "join" && code) params.set("code", code.replace(/\s/g, ""))
-  if (mode === "create" && settings) Object.entries(settings).forEach(([key,value]) => params.set(key,value))
-  return params
-}
 
 function sayfaCevir(eski: HTMLElement, yeni: HTMLElement) {
   if (window.sayfaCevir) { window.sayfaCevir(eski, yeni); return }
@@ -66,14 +68,13 @@ export default function App() {
     return () => window.clearTimeout(timer)
   }, [exitNotice])
   const [recentName] = useState(() => {
-    try { return (localStorage.getItem("isimSehirName") || "").slice(0, 18) } catch { return "" }
+    try { return normalizePlayerName(localStorage.getItem("isimSehirName") || "") } catch { return "" }
   })
-  const [hostName, setHostName] = useState(recentName)
-  const [guestName, setGuestName] = useState(recentName)
+  const [playerName, setPlayerName] = useState(recentName)
   const [joinCode, setJoinCode] = useState(() => {
     try {
       const p = new URLSearchParams(window.location.search)
-      return (p.get("code") || p.get("join") || p.get("oda") || "").replace(/\D/g, "").slice(0, 6)
+      return normalizeRoomCode(p.get("code") || p.get("join") || p.get("oda") || "")
     } catch { return "" }
   })
   const [joining, setJoining] = useState(() => joinCode.length > 0)
@@ -84,22 +85,40 @@ export default function App() {
     } catch { return 0 }
   })
   const [error, setError] = useState("")
+  const [nameAttempted, setNameAttempted] = useState(false)
   const [duration, setDuration] = useState("120")
   const [wheel, setWheel] = useState("on")
   const [playerLimit, setPlayerLimit] = useState("4")
   const [roundLimit, setRoundLimit] = useState("5")
 
-  const chooseName = (setter: (value: string) => void) => {
-    if (recentName) setter(recentName)
+  const nameInputRef = useRef<HTMLInputElement>(null)
+  const tabsRef = useRef<HTMLElement>(null)
+  const hasValidName = isValidPlayerName(playerName)
+
+  const handleNameChange = (value: string) => {
+    setPlayerName(value)
+    if (isValidPlayerName(value)) {
+      setNameAttempted(false)
+      if (error === "Önce oyuncu adını yaz.") setError("")
+    }
   }
 
   const busy = useRef(false)
-  const [pending,setPending] = useState<"create"|"join"|null>(null)
-  const [errorMode,setErrorMode] = useState<"create"|"join">("join")
-  const enterRoom = async (mode: "create"|"join", params: URLSearchParams) => {
+  const [pending, setPending] = useState<"create" | "join" | null>(null)
+  const [errorMode, setErrorMode] = useState<"create" | "join">("join")
+  const enterRoom = async (mode: "create" | "join", params: URLSearchParams | null) => {
     if (busy.current) return
+    if (!params || !isValidPlayerName(params.get("name"))) {
+      setNameAttempted(true)
+      setErrorMode(mode)
+      setError("Önce oyuncu adını yaz.")
+      window.SESLER?.hata()
+      nameInputRef.current?.focus()
+      return
+    }
     busy.current = true
     setError("")
+    setNameAttempted(false)
     setErrorMode(mode)
     setPending(mode)
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
@@ -113,35 +132,63 @@ export default function App() {
       window.SESLER?.hata()
       return
     }
-    history.replaceState(null,"","/oyun")
+    history.replaceState(null, "", "/oyun")
     sayfaCevir(document.getElementById("root")!, document.getElementById("room-pages")!)
   }
-  const create = () => enterRoom("create",roomParams("create", hostName, undefined, avatar, {duration,wheel,playerLimit,roundLimit}))
+
+  const create = () => {
+    if (busy.current) return
+    if (!isValidPlayerName(playerName)) {
+      setNameAttempted(true)
+      setErrorMode("create")
+      setError("Önce oyuncu adını yaz.")
+      window.SESLER?.hata()
+      nameInputRef.current?.focus()
+      return
+    }
+    const params = buildRoomParams("create", playerName, undefined, avatar, { duration, wheel, playerLimit, roundLimit })
+    enterRoom("create", params)
+  }
 
   const join = () => {
     if (busy.current) return
     setErrorMode("join")
-    const code = joinCode.trim()
-    if (!/^\d{6}$/.test(code)) {
+    if (!isValidPlayerName(playerName)) {
+      setNameAttempted(true)
+      setError("Önce oyuncu adını yaz.")
+      window.SESLER?.hata()
+      nameInputRef.current?.focus()
+      return
+    }
+    const code = normalizeRoomCode(joinCode)
+    if (!isValidRoomCode(code)) {
       setError("6 haneli oda kodunu gir.")
       window.SESLER?.hata()
       return
     }
-    enterRoom("join",roomParams("join", guestName, code, avatar))
+    const params = buildRoomParams("join", playerName, code, avatar)
+    enterRoom("join", params)
   }
 
-  const avatarPicker = () => (
-    <>
-      <div className="paper-row"><span>Avatarını seç</span><span aria-live="polite">{avatars[avatar]?.name}</span></div>
-      <div className="notebook-avatars">
-        {avatars.map((item,i)=>(
-          <button key={i} type="button" aria-label={item.name} aria-pressed={avatar===i} title={item.name}
-            onClick={()=>{setAvatar(i);try{localStorage.setItem("isimSehirAvatar",String(i))}catch{}}}
-            dangerouslySetInnerHTML={{__html:item.svg}}/>
-        ))}
-      </div>
-    </>
-  )
+  const handleNameKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key !== "Enter") return
+    e.preventDefault()
+    const isTabbedLayout = tabsRef.current
+      ? window.getComputedStyle(tabsRef.current).display !== "none"
+      : window.matchMedia("(max-width: 700px)").matches
+    if (!isValidPlayerName(playerName)) {
+      setNameAttempted(true)
+      if (isTabbedLayout) setErrorMode(joining ? "join" : "create")
+      setError("Önce oyuncu adını yaz.")
+      window.SESLER?.hata()
+      return
+    }
+    const action = resolveNameEnterAction(isTabbedLayout, joining, true)
+    if (action === "join") join()
+    else if (action === "create") create()
+  }
+
+  const actionsDisabled = !hasValidName || !!pending
 
   return (
     <main className="notebook-menu" inert={!!pending} aria-busy={!!pending}>
@@ -151,61 +198,146 @@ export default function App() {
           <path d="M5 9 C44 5 74 12 111 7 S189 5 235 8" stroke="currentColor" strokeWidth="3" strokeLinecap="round"/>
           <path d="M15 12 C91 8 163 13 225 10" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" opacity=".5"/>
         </svg>
-        <button type="button" className="menu-sound-toggle" data-sound-toggle ref={el=>{if(el)window.SESLER?.sync()}} aria-label="Sesi Kapat"><svg className="sound-ink" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#1C2F6B" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3zM15 9q3 3 0 6M18 6q6 6 0 12"/></svg></button>
+        <button type="button" className="menu-sound-toggle" data-sound-toggle ref={el => { if (el) window.SESLER?.sync() }} aria-label="Sesi Kapat"><svg className="sound-ink" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#1C2F6B" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3zM15 9q3 3 0 6M18 6q6 6 0 12"/></svg></button>
         <p role="status">{exitNotice || "Kelime bul, puan topla, arkadaşlarınla yarış."}</p>
         <div className="letter-tiles" aria-hidden="true"><span>A</span><span>K</span><MenuLetterCycle active={!pending}/></div>
       </header>
-      <nav className="notebook-tabs" aria-label="Oda işlemleri">
-        {["Oda Kur","Odaya Katıl"].map((label,i)=>(
-          <button key={label} type="button" aria-pressed={joining===Boolean(i)} onClick={()=>setJoining(Boolean(i))}>{label}</button>
+
+      <section className="paper-card identity-card" aria-label="Oyuncu profili">
+        <div className="identity-fields">
+          <div className="identity-name-col">
+            <div className="paper-heading identity-heading">
+              <label htmlFor="notebook-player-name" className="identity-label">Oyuncu adı</label>
+              {recentName && (
+                <button type="button" className="recent-name" onClick={() => handleNameChange(recentName)}>
+                  Son ad: {recentName}
+                </button>
+              )}
+            </div>
+            <input
+              ref={nameInputRef}
+              id="notebook-player-name"
+              value={playerName}
+              onChange={e => handleNameChange(e.target.value)}
+              onKeyDown={handleNameKeyDown}
+              maxLength={18}
+              autoComplete="nickname"
+              placeholder="Adını yaz"
+              aria-required="true"
+              aria-invalid={nameAttempted && !hasValidName}
+              aria-describedby="player-name-hint"
+            />
+            <p
+              id="player-name-hint"
+              className={"name-hint-note" + (nameAttempted && !hasValidName ? " is-error" : "")}
+              role={nameAttempted && !hasValidName ? "alert" : undefined}
+            >
+              {hasValidName
+                ? "Seçtiğin ad ve avatar hem oda kurmada hem katılmada kullanılır."
+                : "Oda oluşturmak veya katılmak için önce oyuncu adını yaz."}
+            </p>
+          </div>
+          <div className="identity-avatar-col">
+            <div className="paper-row"><span>Avatarını seç</span><span aria-live="polite">{avatars[avatar]?.name}</span></div>
+            <div className="notebook-avatars" role="group" aria-label="Avatar seçimi">
+              {avatars.map((item, i) => (
+                <button
+                  key={i}
+                  type="button"
+                  aria-label={item.name}
+                  aria-pressed={avatar === i}
+                  title={item.name}
+                  onClick={() => { setAvatar(i); try { localStorage.setItem("isimSehirAvatar", String(i)) } catch {} }}
+                  dangerouslySetInnerHTML={{ __html: item.svg }}
+                />
+              ))}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <nav ref={tabsRef} className="notebook-tabs" aria-label="Oda işlemleri">
+        {["Oda Kur", "Odaya Katıl"].map((label, i) => (
+          <button
+            key={label}
+            type="button"
+            className={joining === Boolean(i) ? "is-active" : ""}
+            aria-pressed={joining === Boolean(i)}
+            onClick={() => setJoining(Boolean(i))}
+          >
+            {label}
+          </button>
         ))}
       </nav>
+
       <section className="notebook-grid">
-        <div className={"paper-card create-card "+(joining?"mobile-hidden":"")}>
-          <div className="paper-heading"><h2><Gamepad2 size={23}/> Oda Kur</h2>
-            {recentName && <button className="recent-name" onClick={()=>chooseName(setHostName)}>Son ad: {recentName}</button>}
-          </div>
-          <label htmlFor="notebook-host">Oyuncu adı</label>
-          <input id="notebook-host" value={hostName} onChange={e=>setHostName(e.target.value)} onKeyDown={e=>e.key==="Enter"&&create()} maxLength={18} placeholder="Adını yaz"/>
-          {avatarPicker()}
+        <form
+          className={"paper-card create-card " + (joining ? "mobile-hidden" : "")}
+          onSubmit={e => { e.preventDefault(); create() }}
+          noValidate
+        >
+          <div className="paper-heading"><h2><Gamepad2 size={23}/> Oda Kur</h2></div>
           <div className="notebook-settings">
             {[
-              ["Tur süresi", duration, setDuration, [["30","30 sn"],["60","60 sn"],["90","90 sn"],["120","120 sn"],["180","180 sn"]]],
-              ["Çark", wheel, setWheel, [["on","Açık"],["off","Kapalı"]]],
-              ["Oyuncu", playerLimit, setPlayerLimit, [["2","2 Oyuncu"],["3","3 Oyuncu"],["4","4 Oyuncu"],["5","5 Oyuncu"],["6","6 Oyuncu"],["7","7 Oyuncu"],["8","8 Oyuncu"],["9","9 Oyuncu"],["10","10 Oyuncu"]]],
-              ["Tur sayısı", roundLimit, setRoundLimit, [["3","3 Tur"],["5","5 Tur"],["10","10 Tur"]]],
-            ].map(([label,value,setter,options])=>(
+              ["Tur süresi", duration, setDuration, [["30", "30 sn"], ["60", "60 sn"], ["90", "90 sn"], ["120", "120 sn"], ["180", "180 sn"]]],
+              ["Çark", wheel, setWheel, [["on", "Açık"], ["off", "Kapalı"]]],
+              ["Oyuncu", playerLimit, setPlayerLimit, [["2", "2 Oyuncu"], ["3", "3 Oyuncu"], ["4", "4 Oyuncu"], ["5", "5 Oyuncu"], ["6", "6 Oyuncu"], ["7", "7 Oyuncu"], ["8", "8 Oyuncu"], ["9", "9 Oyuncu"], ["10", "10 Oyuncu"]]],
+              ["Tur sayısı", roundLimit, setRoundLimit, [["3", "3 Tur"], ["5", "5 Tur"], ["10", "10 Tur"]]],
+            ].map(([label, value, setter, options]) => (
               <label key={label as string}>{label as string}
-                <select value={value as string} onChange={e=>(setter as (v:string)=>void)(e.target.value)}>
-                  {(options as string[][]).map(([v,t])=><option key={v} value={v}>{t}</option>)}
+                <select value={value as string} onChange={e => (setter as (v: string) => void)(e.target.value)}>
+                  {(options as string[][]).map(([v, t]) => <option key={v} value={v}>{t}</option>)}
                 </select>
               </label>
             ))}
           </div>
-          {error && errorMode==="create" && <p role="alert" className="paper-error">{error}</p>}
-          <button className="paper-button primary" disabled={!!pending} onClick={create}>{pending==="create" ? "Oda hazırlanıyor..." : <>Oda Oluştur <ArrowRight size={19}/></>}</button>
-        </div>
-        <div className={"join-column "+(!joining?"mobile-hidden":"")}>
-          <div className="paper-card">
-            <div className="paper-heading"><h2><Users size={23}/> Odaya Katıl</h2>
-              {recentName && <button className="recent-name" onClick={()=>chooseName(setGuestName)}>Son ad: {recentName}</button>}
-            </div>
-            <label htmlFor="notebook-guest">Oyuncu adı</label>
-            <input id="notebook-guest" value={guestName} onChange={e=>setGuestName(e.target.value)} maxLength={18} placeholder="Adını yaz"/>
+          {error && errorMode === "create" && <p role="alert" className="paper-error">{error}</p>}
+          <button
+            type="submit"
+            className="paper-button primary"
+            disabled={actionsDisabled}
+            aria-disabled={actionsDisabled}
+            aria-describedby={!hasValidName ? "player-name-hint" : undefined}
+          >
+            {pending === "create" ? "Oda hazırlanıyor..." : <>Oda Oluştur <ArrowRight size={19}/></>}
+          </button>
+        </form>
+
+        <div className={"join-column " + (!joining ? "mobile-hidden" : "")}>
+          <form
+            className="paper-card join-card"
+            onSubmit={e => { e.preventDefault(); join() }}
+            noValidate
+          >
+            <div className="paper-heading"><h2><Users size={23}/> Odaya Katıl</h2></div>
             <label htmlFor="notebook-code">Oda kodu</label>
-            <input id="notebook-code" className="code-field" value={joinCode} onChange={e=>setJoinCode(e.target.value.replace(/\D/g,"").slice(0,6))}
-              onKeyDown={e=>e.key==="Enter"&&join()} inputMode="numeric" placeholder="6 haneli kod"/>
-            {avatarPicker()}
-            {error && errorMode==="join" && <p role="alert" className="paper-error">{error}</p>}
-            <button className="paper-button" disabled={!!pending} onClick={join}>{pending==="join" ? "Oda hazırlanıyor..." : <>Odaya Katıl <ArrowRight size={19}/></>}</button>
-          </div>
+            <input
+              id="notebook-code"
+              className="code-field"
+              value={joinCode}
+              onChange={e => setJoinCode(normalizeRoomCode(e.target.value))}
+              inputMode="numeric"
+              maxLength={6}
+              placeholder="6 haneli kod"
+            />
+            {error && errorMode === "join" && <p role="alert" className="paper-error">{error}</p>}
+            <button
+              type="submit"
+              className="paper-button primary"
+              disabled={actionsDisabled}
+              aria-disabled={actionsDisabled}
+              aria-describedby={!hasValidName ? "player-name-hint" : undefined}
+            >
+              {pending === "join" ? "Oda hazırlanıyor..." : <>Odaya Katıl <ArrowRight size={19}/></>}
+            </button>
+          </form>
           <aside className="paper-card scoring-card">
             <h2>Puanlama</h2>
             {[
-              {Icon:Check,label:"Benzersiz doğru cevap",score:"10 puan",color:"correct"},
-              {Icon:Copy,label:"Aynı cevap",score:"10 puan paylaşılır",color:"shared"},
-              {Icon:X,label:"Boş veya geçersiz",score:"0 puan",color:"wrong"},
-            ].map(({Icon,label,score,color})=>(
+              { Icon: Check, label: "Benzersiz doğru cevap", score: "10 puan", color: "correct" },
+              { Icon: Copy, label: "Aynı cevap", score: "10 puan paylaşılır", color: "shared" },
+              { Icon: X, label: "Boş veya geçersiz", score: "0 puan", color: "wrong" },
+            ].map(({ Icon, label, score, color }) => (
               <div key={label} className="scoring-row"><Icon size={18} className={color}/><span>{label}</span><strong className={color}>{score}</strong></div>
             ))}
           </aside>
